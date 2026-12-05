@@ -45,7 +45,10 @@ class GeoIpServiceTest {
         assertNull(missing.source());
         assertTrue(missing.lookup("8.8.8.8").isEmpty());
 
-        Path broken = dir.resolve("broken.mmdb");
+        // Not in @TempDir: the reader memory-maps the file, and Windows can't delete a
+        // mapped file until it is garbage-collected, which would fail the temp-dir cleanup.
+        Path broken = Files.createTempFile("broken", ".mmdb");
+        broken.toFile().deleteOnExit();
         Files.writeString(broken, "not a database");
         GeoIpService corrupt = new GeoIpService(broken.toString());
         assertNull(corrupt.source());

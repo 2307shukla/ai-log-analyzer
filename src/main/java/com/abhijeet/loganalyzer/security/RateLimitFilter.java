@@ -34,11 +34,15 @@ public class RateLimitFilter extends OncePerRequestFilter {
     static final int ANALYZE_PER_CLIENT = 10;
     static final int ANALYZE_GLOBAL = 60;
     static final int UPLOAD_PER_CLIENT = 20;
+    static final int AUTH_PER_CLIENT = 10;
+    static final int INGEST_PER_CLIENT = 120;
     private static final Duration REFILL = Duration.ofMinutes(1);
     private static final int MAX_CLIENTS = 10_000;
 
     private final Map<String, Bucket> analyzeBuckets = new ConcurrentHashMap<>();
     private final Map<String, Bucket> uploadBuckets = new ConcurrentHashMap<>();
+    private final Map<String, Bucket> authBuckets = new ConcurrentHashMap<>();
+    private final Map<String, Bucket> ingestBuckets = new ConcurrentHashMap<>();
     private final Bucket analyzeGlobal = newBucket(ANALYZE_GLOBAL);
 
     @Override
@@ -50,8 +54,13 @@ public class RateLimitFilter extends OncePerRequestFilter {
         String client = clientKey(request.getHeader("X-Forwarded-For"), request.getRemoteAddr());
 
         boolean allowed = true;
-        if ("/api/logs/analyze".equals(uri) || "/api/logs/chat".equals(uri)) {
+        if ("/api/logs/analyze".equals(uri) || "/api/logs/chat".equals(uri) || "/api/logs/root-cause".equals(uri)) {
             allowed = take(analyzeBuckets, ANALYZE_PER_CLIENT, client) && analyzeGlobal.tryConsume(1);
+        } else if ("/api/auth/login".equals(uri) || "/api/auth/register".equals(uri)) {
+            // Slows password guessing; BCrypt also makes each attempt cost time.
+            allowed = take(authBuckets, AUTH_PER_CLIENT, client);
+        } else if (uri.startsWith("/api/ingest")) {
+            allowed = take(ingestBuckets, INGEST_PER_CLIENT, client);
         } else if ("/api/logs/upload".equals(uri)
                 || "/api/logs/format".equals(uri)
                 || ("POST".equals(request.getMethod()) && uri.startsWith("/api/logs/samples/"))) {

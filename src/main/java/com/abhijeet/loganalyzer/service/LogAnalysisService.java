@@ -1,5 +1,6 @@
 package com.abhijeet.loganalyzer.service;
 
+import com.abhijeet.loganalyzer.model.AnalysisContext;
 import com.abhijeet.loganalyzer.model.ChatTurn;
 import com.abhijeet.loganalyzer.model.Finding;
 import com.abhijeet.loganalyzer.model.LogEvent;
@@ -36,21 +37,37 @@ public class LogAnalysisService {
 
     private final AlertRuleSource alertRules;
 
+    private final ThreatIntel threatIntel;
+
     /** Without GeoIP or alert rules; used by tests and tools. */
     public LogAnalysisService(ChatModel chatModel) {
-        this(chatModel, GeoLookup.NONE, AlertRuleSource.NONE);
+        this(chatModel, GeoLookup.NONE, AlertRuleSource.NONE, ThreatIntel.NONE);
+    }
+
+    public LogAnalysisService(ChatModel chatModel, GeoLookup geo, AlertRuleSource alertRules) {
+        this(chatModel, geo, alertRules, ThreatIntel.NONE);
     }
 
     @org.springframework.beans.factory.annotation.Autowired
-    public LogAnalysisService(ChatModel chatModel, GeoLookup geo, AlertRuleSource alertRules) {
+    public LogAnalysisService(ChatModel chatModel, GeoLookup geo, AlertRuleSource alertRules, ThreatIntel threatIntel) {
         this.chatModel = chatModel;
         this.geo = geo == null ? GeoLookup.NONE : geo;
         this.alertRules = alertRules == null ? AlertRuleSource.NONE : alertRules;
+        this.threatIntel = threatIntel == null ? ThreatIntel.NONE : threatIntel;
+    }
+
+    public ThreatIntel threatIntel() {
+        return threatIntel;
     }
 
     // ------------------------------------------------------------------ stats
 
     public LogSummary summarize(List<LogEvent> events) {
+        return summarize(events, AnalysisContext.NONE);
+    }
+
+    /** The summary with a workspace's own detection rules and indicators of compromise applied. */
+    public LogSummary summarize(List<LogEvent> events, AnalysisContext context) {
         Map<String, Integer> ipCounts = new LinkedHashMap<>();
         Map<String, Integer> statusClasses = new LinkedHashMap<>();
         Map<String, Integer> pathCounts = new LinkedHashMap<>();
@@ -129,7 +146,12 @@ public class LogAnalysisService {
             signals.add("No IP addresses could be parsed - the log format may be unrecognised");
         }
 
-        List<Finding> findings = detector.detect(events);
+        List<Finding> findings = new ArrayList<>(detector.detect(events));
+        findings.addAll(ThreatMatcher.findings(ThreatMatcher.report(events, threatIntel, context.indicators())));
+        findings.addAll(CustomRuleEngine.evaluate(events, context.rules()));
+        findings.sort(java.util.Comparator
+                .comparing((Finding f) -> f.severity().ordinal())
+                .thenComparing(java.util.Comparator.comparingInt(Finding::count).reversed()));
         int riskScore = FindingDetector.riskScore(findings);
         Timeline.Result timeline = Timeline.build(events);
 
@@ -216,7 +238,11 @@ public class LogAnalysisService {
     // --------------------------------------------------------------- AI report
 
     public String analyze(List<LogEvent> events) {
-        LogSummary summary = summarize(events);
+        return analyze(events, AnalysisContext.NONE);
+    }
+
+    public String analyze(List<LogEvent> events, AnalysisContext context) {
+        LogSummary summary = summarize(events, context);
 
         String prompt = """
                 You are a senior security and reliability analyst reviewing a log file.
@@ -257,7 +283,16 @@ public class LogAnalysisService {
 
     /** Answers a question about the loaded log, grounded in the computed summary only. */
     public String ask(List<LogEvent> events, String question, List<ChatTurn> history) {
-        return chatModel.call(chatPrompt(summarize(events), question, history));
+        return ask(events, question, history, AnalysisContext.NONE);
+    }
+
+    public String ask(List<LogEvent> events, String question, List<ChatTurn> history, AnalysisContext context) {
+        return chatModel.call(chatPrompt(summarize(events, context), question, history));
+    }
+
+    /** Sends a prompt as is; used by features that build their own prompt from the summary. */
+    public String call(String prompt) {
+        return chatModel.call(prompt);
     }
 
     String chatPrompt(LogSummary summary, String question, List<ChatTurn> history) {

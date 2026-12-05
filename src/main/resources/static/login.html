@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sign in - AI Log Analyzer</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/team.css">
+</head>
+<body>
+<main class="wrap narrow">
+  <h1>AI Log Analyzer</h1>
+  <p class="muted">An account is only needed for team workspaces: shared detection rules, threat indicators, alerts to Slack or Teams, live log streaming and history. <a class="link" href="/">The analyzer</a> works without one.</p>
+
+  <div class="tabs" role="tablist">
+    <button type="button" class="on" id="tabLogin" role="tab" aria-selected="true">Sign in</button>
+    <button type="button" id="tabRegister" role="tab" aria-selected="false">Create account</button>
+  </div>
+
+  <form class="panel" id="form" novalidate>
+    <div id="nameRow" hidden>
+      <label for="name">Your name</label>
+      <input class="full" id="name" maxlength="80" autocomplete="name">
+    </div>
+    <label for="email">Email</label>
+    <input class="full" id="email" type="email" maxlength="254" autocomplete="email" required>
+    <label for="password">Password</label>
+    <input class="full" id="password" type="password" maxlength="128" autocomplete="current-password" required>
+    <div class="muted" id="pwHint" hidden>At least 10 characters.</div>
+    <div class="row" style="margin-top:14px">
+      <button class="btn" id="submit" type="submit">Sign in</button>
+      <span id="msg" role="alert"></span>
+    </div>
+  </form>
+</main>
+<script>
+  (function () {
+    let mode = 'login';
+    const $ = id => document.getElementById(id);
+    function setMode(m) {
+      mode = m;
+      $('tabLogin').classList.toggle('on', m === 'login');
+      $('tabRegister').classList.toggle('on', m === 'register');
+      $('tabLogin').setAttribute('aria-selected', m === 'login');
+      $('tabRegister').setAttribute('aria-selected', m === 'register');
+      $('nameRow').hidden = m === 'login';
+      $('pwHint').hidden = m === 'login';
+      $('password').autocomplete = m === 'login' ? 'current-password' : 'new-password';
+      $('submit').textContent = m === 'login' ? 'Sign in' : 'Create account';
+      $('msg').textContent = '';
+    }
+    $('tabLogin').addEventListener('click', () => setMode('login'));
+    $('tabRegister').addEventListener('click', () => setMode('register'));
+    $('form').addEventListener('submit', async e => {
+      e.preventDefault();
+      $('submit').disabled = true;
+      $('msg').className = 'muted';
+      $('msg').textContent = 'Working…';
+      try {
+        const res = await fetch('/api/auth/' + mode, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: $('email').value, password: $('password').value, name: $('name').value })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || data.detail || ('HTTP ' + res.status));
+        location.href = '/workspace.html';
+      } catch (err) {
+        $('msg').className = 'err';
+        $('msg').textContent = err.message;
+      } finally { $('submit').disabled = false; }
+    });
+    fetch('/api/auth/me').then(r => r.json()).then(me => { if (me.authenticated) location.href = '/workspace.html'; }).catch(() => {});
+  })();
+</script>
+</body>
+</html>

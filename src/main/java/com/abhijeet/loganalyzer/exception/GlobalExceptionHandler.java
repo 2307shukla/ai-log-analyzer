@@ -41,6 +41,18 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(body("Not found.", null));
     }
 
+    /** Errors raised on purpose by the app; their messages are written for the user. */
+    @ExceptionHandler(com.abhijeet.loganalyzer.security.ApiException.class)
+    public ResponseEntity<Map<String, Object>> api(com.abhijeet.loganalyzer.security.ApiException ex) {
+        return ResponseEntity.status(ex.status()).body(body(ex.getMessage(), null));
+    }
+
+    @ExceptionHandler(org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<Map<String, Object>> badValue(
+            org.springframework.web.method.annotation.MethodArgumentTypeMismatchException ex) {
+        return ResponseEntity.badRequest().body(body("Bad value for " + ex.getName() + ".", null));
+    }
+
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<Map<String, Object>> tooLarge(MaxUploadSizeExceededException ex) {
         return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
@@ -59,7 +71,13 @@ public class GlobalExceptionHandler {
 
         if (message != null) {
             String m = message.toLowerCase();
-            if (m.contains("401") || m.contains("unauthorized") || m.contains("invalid api key")) {
+            if (m.contains("valid api key") || m.contains("api_key_invalid") || m.contains("api key not valid")
+                    || m.contains("api key expired")) {
+                // Gemini answers a missing, wrong or expired key with 400, not 401.
+                status = HttpStatus.SERVICE_UNAVAILABLE;
+                error = "AI is not set up on this server: the AI_API_KEY is missing or invalid. "
+                        + "Everything except the AI report and chat still works.";
+            } else if (m.contains("401") || m.contains("unauthorized") || m.contains("invalid api key")) {
                 status = HttpStatus.UNAUTHORIZED;
                 error = "The AI provider rejected the service credentials.";
             } else if (m.contains("402") || m.contains("insufficient") || m.contains("quota")

@@ -440,7 +440,7 @@ public class FindingDetector {
 
     // ----------------------------------------------------------------- helpers
 
-    private static boolean isSuccess(LogEvent e) {
+    static boolean isSuccess(LogEvent e) {
         if (e.is("logon_success") || e.is("console_login") || e.is("console_login_no_mfa")) {
             return true;
         }

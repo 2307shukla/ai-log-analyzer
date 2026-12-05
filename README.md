@@ -18,7 +18,9 @@ Runs entirely on free tiers: no paid API, no database, no credit card.
 - Rule-based detection flags suspicious activity and maps it to MITRE ATT&CK.
 - Scores suspicious IPs, charts errors and spikes, and exports a PDF report.
 - AI writes the incident summary and answers questions; detection does not depend on it.
-- Free to run: no database and no paid API.
+- Team workspaces with roles, custom detection rules, threat intel, Slack/Teams alerts and live log streaming.
+- MITRE ATT&CK heatmap, attack timeline per attacker, and AI root-cause analysis with ordered fixes.
+- Free to run: in-memory database by default (or free Postgres on Neon), no paid API.
 
 ![Dashboard](docs/screenshots/dashboard.png)
 
@@ -44,6 +46,15 @@ Runs entirely on free tiers: no paid API, no database, no credit card.
 - **Charts** of requests, errors by type and spikes, per minute or per hour (Chart.js, bundled locally).
 - **Exports:** PDF (stats, charts, findings, AI report), findings as CSV, JSON and Markdown.
 - **AI incident report and chat** grounded in the findings, never the raw log.
+- **Accounts and team workspaces:** email/password sign-in (BCrypt), roles viewer < analyst < admin < owner, members, history of analyses, audit trail. The analyzer itself stays open without an account.
+- **Custom detection rules builder:** field + operator (contains, equals, starts with, regex, number at least) + threshold per IP/user within a time window, with MITRE id. Test on the loaded log before saving; every change is versioned and can be restored. Slow regexes are stopped after 250 ms.
+- **MITRE ATT&CK heatmap:** every detectable technique under its tactic, coloured by what the log triggered.
+- **Attack timeline:** what each attacker did in order (scan → guess passwords → log in → escalate → cover tracks), with "likely compromise" flags.
+- **Threat intelligence:** free public feeds (Feodo Tracker, FireHOL level 1, CINS Army, Tor exits) refreshed every 6 hours, plus the workspace's own IPs, domains and strings (IOCs).
+- **AI root cause:** the most likely underlying cause, evidence, impact and fixes in priority order, as checked JSON.
+- **Alerts to Slack, Microsoft Teams, signed webhooks (HMAC-SHA256) or email**, filtered by severity; webhook targets in private networks are refused.
+- **Real-time log streaming:** shippers POST lines with an ingest key; members watch lines, risk and new findings live (Server-Sent Events) and alerts fire once per rule per 30 minutes.
+- **Observability:** Prometheus metrics (behind a token), OpenTelemetry traces over OTLP, and a ready Grafana dashboard (`ops/`).
 - **Production basics:** per-session privacy, rate limiting, security headers, 5 MB upload cap with sampling, health checks, Docker, CI.
 
 ## Screenshots
@@ -298,7 +309,19 @@ Fits the free tier (512 MB RAM): the live instance uses about 200 MB with the 12
 | `GEOIP_DATABASE` | `/app/geoip/dbip-lite.mmdb` in Docker, empty locally | Offline GeoIP file. Missing or unreadable = GeoIP skipped. |
 | `ALERT_RULES_FILE` | empty (bundled `alert-rules.yml`) | Your own alert rules, YAML or JSON. |
 | `PORT` | `8080` | HTTP port (Render sets it). |
+| `DATABASE_URL` | empty (in-memory H2) | Postgres URL, e.g. from Neon (`postgresql://user:pass@host/db?sslmode=require`). Needed to keep accounts across restarts. |
+| `APP_URL` | empty | Public address, used for links in alerts. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` | empty | Email alerts. Without `SMTP_HOST` email channels cannot be added. |
+| `THREAT_INTEL_ENABLED` | `true` | Download the public threat feeds every 6 hours. |
+| `THREAT_INTEL_DEMO` | `true` | Treat three documentation addresses in the samples as known-bad (demo only). |
+| `METRICS_TOKEN` | empty | Bearer token for `/actuator/prometheus`; the endpoint is hidden when empty. |
+| `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | empty | OTLP/HTTP traces endpoint, e.g. `http://jaeger:4318/v1/traces`. |
+| `OTEL_TRACES_SAMPLE_RATE` | `0.1` | Share of requests traced. |
 | `JAVA_OPTS` | `-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError` | JVM flags in the container. |
+
+Local Prometheus + Grafana + Jaeger: `METRICS_TOKEN=change-me docker compose -f ops/docker-compose.observability.yml up --build`, then open Grafana on port 3000.
+
+Stream a file into a workspace: create an ingest key on the workspace page, then `LOG_ANALYZER_URL=https://… LOG_ANALYZER_KEY=lak_… scripts/stream-logs.sh /var/log/auth.log`.
 
 Build argument `GEOIP_EDITION` = `city` (default), `country` or `none`.
 
@@ -312,7 +335,7 @@ The model is `gemini-3.6-flash` through Gemini's OpenAI-compatible endpoint, so 
 ./mvnw verify
 ```
 
-**183 tests**, run by GitHub Actions on every push and pull request, plus a Docker build that starts the container and checks `/actuator/health`. CI also keeps the PDF rendered from every sample as a build artifact.
+**214 tests**, run by GitHub Actions on every push and pull request, plus a Docker build that starts the container and checks `/actuator/health`. CI also keeps the PDF rendered from every sample as a build artifact.
 
 | Test class | Covers |
 |---|---|
@@ -342,7 +365,11 @@ The model is `gemini-3.6-flash` through Gemini's OpenAI-compatible endpoint, so 
 | `LogStoreTest` | Uploads isolated per session, sample fallback, bounded memory |
 | `SessionIsolationIntegrationTest` | One visitor's upload is never visible to another; health endpoint and security headers |
 | `SecurityHeadersFilterTest` | CSP, framing, nosniff, HSTS only over HTTPS |
-| `GlobalExceptionHandlerTest` | Provider error text is never returned to the client |
+| `GlobalExceptionHandlerTest` | Provider error text is never returned to the client; a bad AI key is reported as "AI not set up" |
+| `TeamIntegrationTest` | Sign-up and sign-in, 404 for non-members, every role limit, last-owner protection, rule versions/restore/test, workspace rules and IOCs applied to analyses, channel validation and HMAC signatures, alert delivery, ingest keys and stream snapshots, cross-site writes refused, metrics hidden |
+| `SocFeaturesTest` | Heatmap placement and counts, attack timeline and compromise detection, IP sets, custom rules per IP within a window, runaway regex stopped, root-cause answer checks |
+| `NotificationServiceTest` | Slack/Teams/webhook/email target checks, severity filter, escaped payloads, HMAC (RFC 4231 vector), private addresses never posted |
+| `DatabaseUrlPostProcessorTest` | Neon/Render style URLs become JDBC settings |
 
 Detection is the product, so every rule has threshold tests and every sample file has an expected-findings test.
 
@@ -352,7 +379,8 @@ Detection is the product, so every rule has threshold tests and every sample fil
 
 - **Input:** 5 MB upload cap; at most 100,000 lines analysed (sampled beyond that); malformed lines never fail a parse; format, bucket, chat question and history are validated; alert rules are validated and loaded with SnakeYAML's safe constructor.
 - **Privacy:** uploads live in memory under the visitor's session, expire after 30 minutes, and at most four are kept. GeoIP is offline; private and documentation addresses are never looked up and host names are never resolved.
-- **Rate limiting** (Bucket4j): AI calls (`/analyze`, `/chat`) per client and globally; uploads, sample loads and format overrides per client. The client is the last `X-Forwarded-For` entry, which Render appends.
+- **Accounts:** BCrypt passwords, a new session id on sign-in, the same answer and timing for a wrong email or password, sign-in limited to 10 tries a minute per client. Cross-site writes are refused (Sec-Fetch-Site / Origin check). Ingest keys and webhook secrets are shown once; only a SHA-256 of the ingest key is stored.
+- **Rate limiting** (Bucket4j): AI calls (`/analyze`, `/chat`, `/root-cause`) per client and globally; uploads, sample loads and format overrides per client. The client is the last `X-Forwarded-For` entry, which Render appends.
 - **Output:** all log text is escaped before it reaches HTML; Markdown and PDF exports neutralise HTML and unsupported characters; CSV cells cannot run as spreadsheet formulas; provider error text stays in server logs.
 - **Headers:** Content-Security-Policy (no third-party scripts; Chart.js is served locally), `X-Frame-Options: DENY`, `nosniff`, referrer policy, HSTS over HTTPS. The container runs as a non-root user.
 
@@ -362,7 +390,8 @@ Detection is the product, so every rule has threshold tests and every sample fil
 
 - **In-memory storage:** uploads are lost on restart or sleep (the samples always reload).
 - **Cold starts:** the free tier sleeps; the first request can take up to a minute.
-- **No accounts:** a public demo; do not upload confidential production logs to it.
+- **Public demo:** without `DATABASE_URL` accounts live in memory and are lost on restart; do not upload confidential production logs to the demo.
+- **Live streams are per instance** and keep the latest 10,000 events per workspace in memory.
 - **Rule-based detection:** the LLM explains findings; it does not discover new attack classes.
 - **Sampling keeps the first 100,000 lines** of a long file, not a spread across it.
 - **Time features need timestamps:** logs without times get every other rule but no timeline, bursts or windowed alerts.
@@ -372,7 +401,7 @@ Detection is the product, so every rule has threshold tests and every sample fil
 
 ## Ideas for next steps
 
-Persisting uploads and reports in a free Postgres (Neon); streaming parse for multi-GB files; Sigma rule import; email/Slack/webhook delivery for alerts; user accounts with saved rule sets; more formats (Azure Activity Log, GCP audit logs, Okta).
+Persisting uploads and reports in Postgres; streaming parse for multi-GB files; Sigma rule import; SSO (OIDC); more formats (Azure Activity Log, GCP audit logs, Okta).
 
 ---
 
