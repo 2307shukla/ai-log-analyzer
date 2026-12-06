@@ -41,8 +41,11 @@ class FormatsAndSamplesIntegrationTest {
     void listsOneSamplePerFormat() throws Exception {
         mockMvc.perform(get("/api/logs/samples"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(10)))
-                .andExpect(jsonPath("$[*].id", hasItem("cloudtrail")));
+                .andExpect(jsonPath("$", hasSize(13)))
+                .andExpect(jsonPath("$[*].id", hasItem("cloudtrail")))
+                .andExpect(jsonPath("$[*].id", hasItem("csv")))
+                .andExpect(jsonPath("$[*].id", hasItem("azure")))
+                .andExpect(jsonPath("$[*].id", hasItem("gcp")));
     }
 
     @Test

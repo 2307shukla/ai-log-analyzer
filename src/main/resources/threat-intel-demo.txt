@@ -1,0 +1,6 @@
+# Demo indicators for the bundled sample logs only.
+# Every address here is in a documentation range (RFC 5737) and is not a real host.
+# Real feeds are downloaded at runtime (see ThreatIntelService); set THREAT_INTEL_DEMO=false to drop this list.
+203.0.113.5
+192.0.2.66
+203.0.113.150

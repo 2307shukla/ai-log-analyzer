@@ -23,29 +23,40 @@ public class LogStore {
 
     static final int MAX_SESSIONS = 4;
 
-    private record Entry(String name, List<LogEvent> events) {
+    private record Stored(String name, List<LogEvent> events) {
     }
 
-    private static final Entry EMPTY = new Entry("none", List.of());
+    private static final Stored EMPTY = new Stored("none", List.of());
 
-    private volatile Entry sample = EMPTY;
+    private volatile Stored sample = EMPTY;
 
-    private final Map<String, Entry> bySession = Collections.synchronizedMap(
+    private final Map<String, Stored> bySession = Collections.synchronizedMap(
             new LinkedHashMap<>(8, 0.75f, true) {
                 @Override
-                protected boolean removeEldestEntry(Map.Entry<String, Entry> eldest) {
+                protected boolean removeEldestEntry(Map.Entry<String, Stored> eldest) {
                     return size() > MAX_SESSIONS;
                 }
             });
 
     /** The bundled sample, shown to visitors who have not uploaded a file. */
     public void setSample(String name, List<LogEvent> events) {
-        this.sample = new Entry(name, List.copyOf(events));
+        this.sample = new Stored(name, List.copyOf(events));
     }
 
     /** Stores a visitor's upload under their session id. */
     public void set(String sessionId, String name, List<LogEvent> events) {
-        bySession.put(sessionId, new Entry(name == null ? "upload" : name, List.copyOf(events)));
+        bySession.put(sessionId, new Stored(name == null ? "upload" : name, List.copyOf(events)));
+    }
+
+    /** Keeps a visitor's upload when their session id changes at sign-in. */
+    public void rename(String oldSessionId, String newSessionId) {
+        if (oldSessionId == null || newSessionId == null || oldSessionId.equals(newSessionId)) {
+            return;
+        }
+        Stored own = bySession.remove(oldSessionId);
+        if (own != null) {
+            bySession.put(newSessionId, own);
+        }
     }
 
     public List<LogEvent> get(String sessionId) {
@@ -60,9 +71,9 @@ public class LogStore {
         return entry(sessionId).events().isEmpty();
     }
 
-    private Entry entry(String sessionId) {
+    private Stored entry(String sessionId) {
         if (sessionId != null) {
-            Entry own = bySession.get(sessionId);
+            Stored own = bySession.get(sessionId);
             if (own != null) {
                 return own;
             }

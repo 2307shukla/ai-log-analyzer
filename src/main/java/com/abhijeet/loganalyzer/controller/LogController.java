@@ -1,5 +1,6 @@
 package com.abhijeet.loganalyzer.controller;
 
+import com.abhijeet.loganalyzer.model.AnalysisContext;
 import com.abhijeet.loganalyzer.model.ChatRequest;
 import com.abhijeet.loganalyzer.model.LogEvent;
 import com.abhijeet.loganalyzer.model.LogFormat;
@@ -12,6 +13,9 @@ import com.abhijeet.loganalyzer.service.ReportCache;
 import com.abhijeet.loganalyzer.service.ReportExporter;
 import com.abhijeet.loganalyzer.service.SampleCatalog;
 import com.abhijeet.loganalyzer.service.Timeline;
+import com.abhijeet.loganalyzer.team.AnalysisRecorder;
+import com.abhijeet.loganalyzer.team.WorkspaceAccess;
+import com.abhijeet.loganalyzer.team.WorkspaceContexts;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -47,14 +51,31 @@ public class LogController {
     private final LogStore store;
     private final SampleCatalog samples;
     private final ReportCache reports;
+    private final WorkspaceAccess access;
+    private final WorkspaceContexts contexts;
+    private final AnalysisRecorder recorder;
 
     public LogController(LogParser parser, LogAnalysisService analysisService, LogStore store,
-                         SampleCatalog samples, ReportCache reports) {
+                         SampleCatalog samples, ReportCache reports, WorkspaceAccess access,
+                         WorkspaceContexts contexts, AnalysisRecorder recorder) {
         this.parser = parser;
         this.analysisService = analysisService;
         this.store = store;
         this.samples = samples;
         this.reports = reports;
+        this.access = access;
+        this.contexts = contexts;
+        this.recorder = recorder;
+    }
+
+    /** The selected workspace's rules and indicators, or none for visitors without a workspace. */
+    AnalysisContext context(HttpServletRequest request) {
+        return access.current(request).map(c -> contexts.of(c.workspaceId())).orElse(AnalysisContext.NONE);
+    }
+
+    private void afterLoad(HttpServletRequest request, String source, String name, int events, LogSummary summary) {
+        recorder.count(source, events, summary);
+        access.current(request).ifPresent(c -> recorder.record(c, source, name, events, summary));
     }
 
     /** Upload a log file. Parsing is deterministic - no AI call, so this is instant and free. */
@@ -82,7 +103,9 @@ public class LogController {
 
         String sessionId = request.getSession(true).getId();
         store.set(sessionId, file.getOriginalFilename(), parsed.events());
-        return ResponseEntity.ok(loaded(store.name(sessionId), parsed, forced));
+        Map<String, Object> body = loaded(store.name(sessionId), parsed, forced, context(request));
+        afterLoad(request, "upload", store.name(sessionId), parsed.events().size(), (LogSummary) body.get("summary"));
+        return ResponseEntity.ok(body);
     }
 
     /** The formats the parser knows, for the manual override. */
@@ -125,17 +148,17 @@ public class LogController {
 
         String sessionId = request.getSession(true).getId();
         store.set(sessionId, name, parsed.events());
-        return ResponseEntity.ok(loaded(name, parsed, forced));
+        return ResponseEntity.ok(loaded(name, parsed, forced, context(request)));
     }
 
-    private Map<String, Object> loaded(String name, LogParser.ParseResult parsed, LogFormat forced) {
+    private Map<String, Object> loaded(String name, LogParser.ParseResult parsed, LogFormat forced, AnalysisContext ctx) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("file", name);
         body.put("loaded", parsed.events().size());
         body.put("totalLines", parsed.totalLines());
         body.put("sampled", parsed.truncated());
         body.put("format", forced == null ? "auto" : forced.name().toLowerCase(java.util.Locale.ROOT));
-        body.put("summary", analysisService.summarize(parsed.events()));
+        body.put("summary", analysisService.summarize(parsed.events(), ctx));
         return body;
     }
 
@@ -197,7 +220,9 @@ public class LogController {
                     Map<String, Object> body = new LinkedHashMap<>();
                     body.put("file", sample.file());
                     body.put("loaded", sample.events().size());
-                    body.put("summary", analysisService.summarize(sample.events()));
+                    LogSummary summary = analysisService.summarize(sample.events(), context(request));
+                    body.put("summary", summary);
+                    afterLoad(request, "sample", sample.file(), sample.events().size(), summary);
                     return ResponseEntity.ok(body);
                 })
                 .orElseGet(() -> ResponseEntity.status(404).body(Map.of("error", "Unknown sample.")));
@@ -245,7 +270,7 @@ public class LogController {
 
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("file", store.name(sessionId));
-        body.put("summary", analysisService.summarize(store.get(sessionId)));
+        body.put("summary", analysisService.summarize(store.get(sessionId), context(request)));
         return ResponseEntity.ok(body);
     }
 
@@ -262,8 +287,9 @@ public class LogController {
 
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("file", store.name(sessionId));
-        body.put("summary", analysisService.summarize(events));
-        String report = analysisService.analyze(events);
+        AnalysisContext ctx = context(request);
+        body.put("summary", analysisService.summarize(events, ctx));
+        String report = analysisService.analyze(events, ctx);
         reports.put(sessionId, events, report);
         body.put("report", report);
         return ResponseEntity.ok(body);
@@ -292,7 +318,7 @@ public class LogController {
 
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("file", store.name(sessionId));
-        body.put("answer", analysisService.ask(store.get(sessionId), question, chat.history()));
+        body.put("answer", analysisService.ask(store.get(sessionId), question, chat.history(), context(request)));
         return ResponseEntity.ok(body);
     }
 
@@ -311,7 +337,7 @@ public class LogController {
         }
 
         List<LogEvent> events = store.get(sessionId);
-        LogSummary summary = analysisService.summarize(events);
+        LogSummary summary = analysisService.summarize(events, context(request));
         String name = store.name(sessionId);
         String aiReport = reports.get(sessionId, events);
 

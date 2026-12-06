@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cases - AI Log Analyzer</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/team.css">
+</head>
+<body>
+<main class="wrap">
+  <div class="page-head"><h1>Cases</h1><div class="muted">Triage, assign and investigate findings from every analysis in this workspace.</div></div>
+
+  <div class="panel">
+    <div class="row">
+      <input id="q" placeholder="Search title, evidence, file…" style="flex:1;min-width:200px" aria-label="Search">
+      <select id="severity" aria-label="Severity"><option value="">Any severity</option><option>critical</option><option>high</option><option>medium</option><option>low</option></select>
+      <select id="status" aria-label="Status"><option value="">Any status</option><option value="open">Open</option><option value="investigating">Investigating</option><option value="resolved">Resolved</option><option value="false_positive">False positive</option></select>
+      <select id="assignee" aria-label="Assignee"><option value="">Anyone</option><option value="0">Unassigned</option></select>
+      <input id="ip" placeholder="IP" style="width:130px" aria-label="IP">
+      <button class="btn" id="searchBtn">Search</button>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <input id="from" type="date" aria-label="From date"><span class="muted">to</span><input id="to" type="date" aria-label="To date">
+      <label style="display:inline;margin:0"><input type="checkbox" id="archived"> include archived</label>
+      <span style="flex:1"></span>
+      <select id="saved" aria-label="Saved searches"><option value="">Saved searches…</option></select>
+      <button class="btn alt small" id="saveSearch">Save this search</button>
+      <button class="btn alt small" id="delSearch" title="Delete the selected saved search">✕</button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="muted" id="count" style="margin-bottom:8px"></div>
+    <div class="tablewrap" id="results"></div>
+    <div class="row" style="justify-content:center;margin-top:12px">
+      <button class="btn alt small" id="prev">Previous</button>
+      <span class="muted" id="pageLabel"></span>
+      <button class="btn alt small" id="next">Next</button>
+    </div>
+  </div>
+</main>
+
+<div id="drawer" class="panel hidden" style="position:fixed;top:0;right:0;bottom:0;width:min(560px,100%);overflow-y:auto;border-radius:0;z-index:40;margin:0"></div>
+
+<script src="/app.js"></script>
+<script>
+  (async function () {
+    const ctx = await App.start('findings');
+    if (!ctx) return;
+    const ws = App.wsId();
+    const $ = id => document.getElementById(id);
+    let offset = 0;
+    const LIMIT = 25;
+    let members = [];
+
+    try {
+      const w = await App.api('/api/workspaces/' + ws);
+      members = w.members || [];
+      $('assignee').innerHTML += members.map(m => '<option value="' + m.userId + '">' + App.esc(m.name) + '</option>').join('');
+    } catch (e) { /* viewer still works */ }
+
+    function params() {
+      const p = new URLSearchParams();
+      if ($('q').value.trim()) p.set('q', $('q').value.trim());
+      if ($('severity').value) p.set('severity', $('severity').value);
+      if ($('status').value) p.set('status', $('status').value);
+      if ($('assignee').value) p.set('assignee', $('assignee').value);
+      if ($('ip').value.trim()) p.set('ip', $('ip').value.trim());
+      if ($('from').value) p.set('from', $('from').value + 'T00:00:00Z');
+      if ($('to').value) p.set('to', $('to').value + 'T23:59:59Z');
+      if ($('archived').checked) p.set('archived', 'true');
+      p.set('limit', LIMIT); p.set('offset', offset);
+      return p;
+    }
+
+    async function search() {
+      const p = params();
+      const data = await App.api('/api/workspaces/' + ws + '/findings?' + p.toString());
+      $('count').textContent = data.total + ' finding' + (data.total === 1 ? '' : 's');
+      $('results').innerHTML = data.findings.length ? table(data.findings) : '<div class="muted">No findings match. Analyze a log with this workspace selected to create cases.</div>';
+      $('pageLabel').textContent = data.total ? (offset + 1) + '–' + Math.min(offset + LIMIT, data.total) : '0';
+      $('prev').disabled = offset === 0;
+      $('next').disabled = offset + LIMIT >= data.total;
+      $('results').querySelectorAll('[data-open]').forEach(el =>
+        el.addEventListener('click', () => open(el.getAttribute('data-open'))));
+    }
+    function table(list) {
+      return '<table><thead><tr><th>Severity</th><th>Finding</th><th>Status</th><th>Assignee</th><th>File</th><th>When</th></tr></thead><tbody>' +
+        list.map(c => '<tr style="cursor:pointer" data-open="' + c.id + '"><td>' + App.badge(c.severity) + '</td>' +
+          '<td>' + App.esc(c.title) + '<div class="muted mono">' + App.esc(c.rule) + (c.mitre ? ' · ' + App.esc(c.mitre) : '') + '</div></td>' +
+          '<td><span class="pill">' + App.esc(c.status.replace('_', ' ')) + '</span></td>' +
+          '<td>' + App.esc(c.assignee || '—') + '</td><td class="mono">' + App.esc(c.file) + '</td><td>' + App.esc(App.day(c.createdAt)) + '</td></tr>').join('') +
+        '</tbody></table>';
+    }
+
+    async function open(id) {
+      const c = await App.api('/api/workspaces/' + ws + '/findings/' + id);
+      location.hash = id;
+      const canEdit = App.can(ctx.role, 'analyst');
+      const assignOpts = '<option value="0">Unassigned</option>' + members.map(m =>
+        '<option value="' + m.userId + '"' + (m.assigneeId === m.userId ? '' : '') + (c.assigneeId === m.userId ? ' selected' : '') + '>' + App.esc(m.name) + '</option>').join('');
+      const d = $('drawer');
+      d.classList.remove('hidden');
+      d.innerHTML =
+        '<div class="row" style="justify-content:space-between"><h3 style="margin:0">' + App.badge(c.severity) + ' ' + App.esc(c.title) + '</h3>' +
+        '<button class="btn alt small" id="close">Close</button></div>' +
+        '<div class="muted mono" style="margin:6px 0">' + App.esc(c.rule) + (c.mitre ? ' · ' + App.esc(c.mitre) : '') + ' · ' + c.hits + ' events</div>' +
+        '<p>' + App.esc(c.description || '') + '</p>' +
+        (c.recommendation ? '<p><b>Fix:</b> ' + App.esc(c.recommendation) + '</p>' : '') +
+        (c.evidence.length ? '<div class="secret" style="white-space:pre-wrap">' + c.evidence.map(App.esc).join('\n') + '</div>' : '') +
+        '<div class="muted" style="margin-top:8px">File ' + App.esc(c.file) + ' · ' + App.esc(c.source) + ' · ' + App.esc(App.when(c.createdAt)) + (c.createdBy ? ' · by ' + App.esc(c.createdBy) : '') + '</div>' +
+        (canEdit ?
+          '<div class="row" style="margin-top:12px"><select id="st"><option value="open"' + sel(c,'open') + '>Open</option><option value="investigating"' + sel(c,'investigating') + '>Investigating</option><option value="resolved"' + sel(c,'resolved') + '>Resolved</option><option value="false_positive"' + sel(c,'false_positive') + '>False positive</option></select>' +
+          '<select id="asg">' + assignOpts + '</select><button class="btn small" id="apply">Update</button></div>' : '<div class="pill" style="margin-top:12px">' + App.esc(c.status.replace('_',' ')) + '</div>') +
+        '<h2 style="margin-top:16px">Investigation notes</h2><div id="notes"></div>' +
+        (canEdit ? '<div class="row" style="margin-top:8px"><input id="note" placeholder="Add a note…" style="flex:1"><button class="btn small" id="addNote">Add</button></div>' : '');
+      renderNotes(c.notes);
+      $('close').addEventListener('click', () => { d.classList.add('hidden'); history.replaceState(null, '', location.pathname); });
+      if (canEdit) {
+        $('apply').addEventListener('click', async () => {
+          await App.act(() => App.api('/api/workspaces/' + ws + '/findings/' + id + '/status', { method: 'PUT', json: { status: $('st').value, assignee: Number($('asg').value) } }), 'Case updated.');
+          open(id); search();
+        });
+        $('addNote').addEventListener('click', async () => {
+          if (!$('note').value.trim()) return;
+          await App.act(() => App.api('/api/workspaces/' + ws + '/findings/' + id + '/notes', { method: 'POST', json: { body: $('note').value.trim() } }), 'Note added.');
+          open(id);
+        });
+      }
+    }
+    function sel(c, v) { return c.status === v ? ' selected' : ''; }
+    function renderNotes(notes) {
+      $('notes').innerHTML = notes.length ? notes.map(n => '<div style="border-bottom:1px solid var(--line);padding:6px 0"><b>' + App.esc(n.user) + '</b> <span class="muted">' + App.esc(App.when(n.at)) + '</span><div>' + App.esc(n.body) + '</div></div>').join('') : '<div class="muted">No notes yet.</div>';
+    }
+
+    $('searchBtn').addEventListener('click', () => { offset = 0; search(); });
+    $('q').addEventListener('keydown', e => { if (e.key === 'Enter') { offset = 0; search(); } });
+    $('prev').addEventListener('click', () => { offset = Math.max(0, offset - LIMIT); search(); });
+    $('next').addEventListener('click', () => { offset += LIMIT; search(); });
+
+    // Saved searches
+    async function loadSaved() {
+      const list = await App.api('/api/workspaces/' + ws + '/findings/saved');
+      $('saved').innerHTML = '<option value="">Saved searches…</option>' + list.map(s => '<option value="' + s.id + '" data-q="' + App.esc(s.query) + '">' + App.esc(s.name) + '</option>').join('');
+    }
+    $('saved').addEventListener('change', e => {
+      const opt = e.target.selectedOptions[0];
+      const q = opt && opt.getAttribute('data-q');
+      if (q != null) {
+        const p = new URLSearchParams(q);
+        $('q').value = p.get('q') || ''; $('severity').value = p.get('severity') || '';
+        $('status').value = p.get('status') || ''; $('assignee').value = p.get('assignee') || '';
+        $('ip').value = p.get('ip') || ''; offset = 0; search();
+      }
+    });
+    $('saveSearch').addEventListener('click', async () => {
+      const name = prompt('Name this search');
+      if (!name) return;
+      const p = params(); p.delete('limit'); p.delete('offset');
+      await App.act(() => App.api('/api/workspaces/' + ws + '/findings/saved', { method: 'POST', json: { name, query: p.toString() } }), 'Search saved.');
+      loadSaved();
+    });
+    $('delSearch').addEventListener('click', async () => {
+      const id = $('saved').value;
+      if (!id) { App.flash('Pick a saved search first.', true); return; }
+      await App.act(() => App.api('/api/workspaces/' + ws + '/findings/saved/' + id, { method: 'DELETE' }), 'Deleted.');
+      loadSaved();
+    });
+
+    loadSaved();
+    search().then(() => { if (location.hash.slice(1)) open(location.hash.slice(1)).catch(() => {}); });
+  })();
+</script>
+</body>
+</html>

@@ -34,6 +34,15 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void geminiBadKeyIsReportedAsAiNotSetUp() {
+        // What Gemini's OpenAI-compatible endpoint answers for a missing or wrong key.
+        ResponseEntity<Map<String, Object>> response = handler.handleAny(new RuntimeException(
+                "400 - [{\"error\": {\"code\": 400, \"message\": \"Please pass a valid API key\", \"status\": \"INVALID_ARGUMENT\"}}]"));
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, response.getStatusCode());
+        assertEquals(true, String.valueOf(response.getBody().get("error")).contains("AI_API_KEY"));
+    }
+
+    @Test
     void unknownFailuresAreAGenericServerError() {
         ResponseEntity<Map<String, Object>> response =
                 handler.handleAny(new IllegalStateException("db password is hunter2"));

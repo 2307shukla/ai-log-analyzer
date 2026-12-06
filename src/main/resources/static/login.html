@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sign in - AI Log Analyzer</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/team.css">
+</head>
+<body>
+<main class="wrap narrow">
+  <h1>🛡 AI Log Analyzer</h1>
+  <p class="muted">An account unlocks team workspaces: shared rules, threat indicators, alerts, live streaming, cases and analytics. <a class="link" href="/">The analyzer</a> works without one.</p>
+
+  <div class="tabs" role="tablist" id="tabs">
+    <button type="button" class="on" id="tabLogin" role="tab">Sign in</button>
+    <button type="button" id="tabRegister" role="tab">Create account</button>
+  </div>
+
+  <form class="panel" id="form" novalidate>
+    <div id="nameRow" hidden>
+      <label for="name">Your name</label>
+      <input class="full" id="name" maxlength="80" autocomplete="name">
+    </div>
+    <label for="email">Email</label>
+    <input class="full" id="email" type="email" maxlength="254" autocomplete="email" required>
+    <label for="password">Password</label>
+    <input class="full" id="password" type="password" maxlength="128" autocomplete="current-password" required>
+    <div class="muted" id="pwHint" hidden>At least 10 characters.</div>
+    <div id="codeRow" hidden>
+      <label for="code">Authenticator code</label>
+      <input class="full" id="code" inputmode="numeric" autocomplete="one-time-code" placeholder="6-digit code or a recovery code">
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button class="btn" id="submit" type="submit">Sign in</button>
+      <span id="msg" role="alert"></span>
+    </div>
+    <div style="margin-top:10px"><a class="link" href="#" id="forgot" style="font-size:13px">Forgot your password?</a></div>
+    <div id="sso" hidden style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px">
+      <div class="muted" style="margin-bottom:8px">Or sign in with</div>
+      <div class="row" id="ssoButtons"></div>
+    </div>
+  </form>
+
+  <form class="panel hidden" id="forgotForm">
+    <h3>Reset your password</h3>
+    <label for="forgotEmail">Email</label>
+    <input class="full" id="forgotEmail" type="email" maxlength="254">
+    <div class="row" style="margin-top:12px"><button class="btn" type="submit">Send reset link</button>
+      <button class="btn alt" type="button" id="backToLogin">Back</button></div>
+    <div id="forgotMsg" class="muted" style="margin-top:10px"></div>
+  </form>
+
+  <form class="panel hidden" id="resetForm">
+    <h3>Choose a new password</h3>
+    <input type="hidden" id="resetToken">
+    <label for="newPw">New password</label>
+    <input class="full" id="newPw" type="password" maxlength="128" autocomplete="new-password">
+    <div class="muted">At least 10 characters.</div>
+    <button class="btn" type="submit" style="margin-top:12px">Set password</button>
+    <div id="resetMsg" style="margin-top:10px"></div>
+  </form>
+</main>
+<script>
+  (function () {
+    const $ = id => document.getElementById(id);
+    let mode = 'login';
+    function show(el) { ['form','forgotForm','resetForm'].forEach(f => $(f).classList.toggle('hidden', f !== el)); }
+
+    function setMode(m) {
+      mode = m;
+      $('tabLogin').classList.toggle('on', m === 'login');
+      $('tabRegister').classList.toggle('on', m === 'register');
+      $('nameRow').hidden = m === 'login';
+      $('pwHint').hidden = m === 'login';
+      $('codeRow').hidden = true;
+      $('password').autocomplete = m === 'login' ? 'current-password' : 'new-password';
+      $('submit').textContent = m === 'login' ? 'Sign in' : 'Create account';
+      $('msg').textContent = '';
+    }
+    $('tabLogin').addEventListener('click', () => setMode('login'));
+    $('tabRegister').addEventListener('click', () => setMode('register'));
+
+    $('form').addEventListener('submit', async e => {
+      e.preventDefault();
+      $('submit').disabled = true;
+      $('msg').className = 'muted'; $('msg').textContent = 'Working…';
+      try {
+        const res = await fetch('/api/auth/' + mode, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: $('email').value, password: $('password').value, name: $('name').value, code: $('code').value })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 401 && data.twoFactorRequired) {
+          $('codeRow').hidden = false;
+          $('msg').className = 'err'; $('msg').textContent = data.error;
+          $('code').focus();
+          return;
+        }
+        if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+        location.href = '/dashboard.html';
+      } catch (err) {
+        $('msg').className = 'err'; $('msg').textContent = err.message;
+      } finally { $('submit').disabled = false; }
+    });
+
+    $('forgot').addEventListener('click', e => { e.preventDefault(); show('forgotForm'); });
+    $('backToLogin').addEventListener('click', () => show('form'));
+    $('forgotForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      $('forgotMsg').textContent = 'Working…';
+      try {
+        const res = await fetch('/api/auth/forgot', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: $('forgotEmail').value }) });
+        const data = await res.json().catch(() => ({}));
+        $('forgotMsg').textContent = data.message || 'Check your email.';
+      } catch (err) { $('forgotMsg').textContent = err.message; }
+    });
+
+    $('resetForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      $('resetMsg').className = 'muted'; $('resetMsg').textContent = 'Working…';
+      try {
+        const res = await fetch('/api/auth/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: $('resetToken').value, password: $('newPw').value }) });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+        $('resetMsg').className = 'ok'; $('resetMsg').textContent = data.message + ' Redirecting…';
+        setTimeout(() => { location.hash = ''; location.reload(); }, 1500);
+      } catch (err) { $('resetMsg').className = 'err'; $('resetMsg').textContent = err.message; }
+    });
+
+    // Show SSO buttons only when the server has an OIDC provider configured.
+    fetch('/api/auth/sso').then(r => r.ok ? r.json() : []).then(list => {
+      if (!list || !list.length) return;
+      const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      $('ssoButtons').innerHTML = list.map(p => '<a class="btn alt" href="' + esc(p.url) + '">' + esc(p.name) + '</a>').join(' ');
+      $('sso').hidden = false;
+    }).catch(() => {});
+    if (location.hash.indexOf('sso_error') >= 0) { $('msg').className = 'err'; $('msg').textContent = 'SSO sign-in failed. Try again or use your password.'; }
+    if (location.hash.indexOf('sso_no_email') >= 0) { $('msg').className = 'err'; $('msg').textContent = 'That SSO account has no email we can use. Use your password instead.'; }
+
+    // A reset link looks like /login.html#reset=TOKEN
+    const m = location.hash.match(/reset=([a-f0-9]+)/i);
+    if (m) { $('resetToken').value = m[1]; show('resetForm'); }
+    else {
+      fetch('/api/auth/me').then(r => r.json()).then(me => { if (me.authenticated) location.href = '/dashboard.html'; }).catch(() => {});
+    }
+  })();
+</script>
+</body>
+</html>

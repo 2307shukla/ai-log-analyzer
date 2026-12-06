@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Detection rules - AI Log Analyzer</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/team.css">
+</head>
+<body>
+<main class="wrap">
+  <div class="page-head"><h1>Detection rules</h1><div class="muted">Your workspace's rules run on top of the built-in ones. Import community templates or your own exports.</div></div>
+
+  <div class="tabs">
+    <button type="button" data-tab="mine" class="on">Your rules</button>
+    <button type="button" data-tab="market">Marketplace</button>
+    <button type="button" data-tab="io">Import / export</button>
+  </div>
+
+  <section data-pane="mine">
+    <div class="panel"><div class="tablewrap" id="rules"></div></div>
+    <form class="panel analyst" id="ruleForm">
+      <h2 id="ruleFormTitle">New rule</h2>
+      <input type="hidden" id="ruleId">
+      <div class="grid">
+        <div><label for="rName">Name</label><input class="full" id="rName" maxlength="120" required></div>
+        <div><label for="rSeverity">Severity</label><select class="full" id="rSeverity"><option>critical</option><option selected>high</option><option>medium</option><option>low</option></select></div>
+        <div><label for="rField">Field</label><select class="full" id="rField"><option value="raw">whole line</option><option value="path">path</option><option value="ip">IP address</option><option value="user">user</option><option value="user_agent">user agent</option><option value="status">status code</option><option value="level">level</option><option value="category">category</option><option value="detail">detail</option><option value="method">method</option></select></div>
+        <div><label for="rOperator">Operator</label><select class="full" id="rOperator"><option value="contains">contains</option><option value="equals">equals</option><option value="starts_with">starts with</option><option value="regex">matches regex</option><option value="at_least">number at least</option></select></div>
+        <div style="grid-column:1/-1"><label for="rValue">Value</label><input class="full mono" id="rValue" maxlength="300" required></div>
+        <div><label for="rThreshold">Fire when at least</label><input class="full" id="rThreshold" type="number" min="1" value="1"></div>
+        <div><label for="rGroup">counted per</label><select class="full" id="rGroup"><option value="none">whole log</option><option value="ip">IP address</option><option value="user">user</option></select></div>
+        <div><label for="rWindow">within minutes (0 = whole log)</label><input class="full" id="rWindow" type="number" min="0" value="0"></div>
+        <div><label for="rMitre">MITRE technique (optional)</label><input class="full" id="rMitre" maxlength="120" placeholder="T1110.001 Password Guessing"></div>
+        <div style="grid-column:1/-1"><label for="rDesc">Description</label><input class="full" id="rDesc" maxlength="500"></div>
+        <div style="grid-column:1/-1"><label for="rFix">Recommendation</label><input class="full" id="rFix" maxlength="500"></div>
+      </div>
+      <label style="display:inline"><input type="checkbox" id="rEnabled" checked> Enabled</label>
+      <div class="row" style="margin-top:10px">
+        <button class="btn" type="submit">Save rule</button>
+        <button class="btn alt" type="button" id="testRule">Test on loaded log</button>
+        <button class="btn alt" type="button" id="resetRule">Clear</button>
+      </div>
+      <div id="testResult" style="margin-top:10px"></div>
+      <div id="versions" style="margin-top:10px"></div>
+    </form>
+  </section>
+
+  <section data-pane="market" hidden>
+    <div class="panel">
+      <h2>Community rule templates</h2>
+      <div class="muted" style="margin-bottom:10px">One-click import of vetted rules. They become your rules and can be edited afterwards.</div>
+      <div class="tablewrap" id="templates"></div>
+    </div>
+  </section>
+
+  <section data-pane="io" hidden>
+    <div class="cols">
+      <div class="panel"><h2>Export</h2><p class="muted">Download all your rules as JSON to share or back up.</p>
+        <a class="btn" id="exportBtn">Download rules JSON</a></div>
+      <div class="panel analyst"><h2>Import</h2><p class="muted">Paste a rules export; invalid rules are skipped and reported.</p>
+        <textarea id="importText" placeholder='{"rules":[ ... ]}'></textarea>
+        <button class="btn" id="importBtn" style="margin-top:8px">Import rules</button>
+        <div id="importResult" style="margin-top:8px"></div></div>
+    </div>
+    <div class="panel">
+      <h2>Import Sigma rules</h2>
+      <p class="muted">Paste <a class="link" href="https://sigmahq.io" target="_blank" rel="noopener">Sigma</a> YAML (one or more rules). The ones the converter can express are turned into rules here; the rest are listed with why. Preview first, then import (analyst).</p>
+      <textarea id="sigmaText" placeholder="title: Log4Shell&#10;level: critical&#10;tags: [attack.t1190]&#10;detection:&#10;  selection:&#10;    c-uri|contains: '${jndi:'&#10;  condition: selection"></textarea>
+      <div class="row" style="margin-top:8px">
+        <button class="btn alt" id="sigmaPreview">Preview</button>
+        <button class="btn analyst" id="sigmaImport">Import supported</button>
+      </div>
+      <div id="sigmaResult" style="margin-top:10px"></div>
+    </div>
+  </section>
+</main>
+<script src="/app.js"></script>
+<script>
+  (async function () {
+    const ctx = await App.start('rules');
+    if (!ctx) return;
+    const ws = App.wsId();
+    const $ = id => document.getElementById(id);
+    const canEdit = App.can(ctx.role, 'analyst');
+    let cache = [];
+
+    document.querySelector('.tabs').addEventListener('click', e => {
+      const t = e.target.getAttribute && e.target.getAttribute('data-tab');
+      if (!t) return;
+      document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+      document.querySelectorAll('section[data-pane]').forEach(s => s.hidden = s.dataset.pane !== t);
+      if (t === 'market') loadTemplates();
+    });
+    if (!canEdit) { document.querySelectorAll('.analyst').forEach(el => el.hidden = true); }
+    $('exportBtn').href = '/api/workspaces/' + ws + '/rules/export';
+
+    async function loadRules() {
+      cache = await App.api('/api/workspaces/' + ws + '/rules');
+      $('rules').innerHTML = cache.length ? '<table><thead><tr><th>Rule</th><th>Logic</th><th>MITRE</th><th>On</th><th></th></tr></thead><tbody>' +
+        cache.map(r => '<tr><td>' + App.badge(r.severity) + ' <b>' + App.esc(r.name) + '</b><div class="muted">' + App.esc(r.description||'') + '</div></td>' +
+          '<td class="mono">' + App.esc(r.field.toLowerCase() + ' ' + r.operator.toLowerCase() + ' "' + r.value + '"') + (r.threshold>1 ? ' ≥' + r.threshold : '') + '</td>' +
+          '<td>' + App.esc(r.mitre||'') + '</td>' +
+          '<td>' + (canEdit ? '<input type="checkbox" data-toggle="' + r.id + '"' + (r.enabled?' checked':'') + '>' : (r.enabled?'yes':'no')) + '</td>' +
+          '<td>' + (canEdit ? '<button class="btn alt small" data-edit="' + r.id + '">Edit</button> <button class="btn alt small" data-del="' + r.id + '">Delete</button>' : '') + '</td></tr>').join('') + '</tbody></table>'
+        : '<div class="muted">No custom rules yet. Add one below or import from the marketplace.</div>';
+    }
+    $('rules').addEventListener('change', async e => {
+      const id = e.target.getAttribute('data-toggle');
+      if (id) { await App.act(() => App.api('/api/workspaces/' + ws + '/rules/' + id + '/enabled', { method: 'PUT', json: { enabled: e.target.checked } }), 'Updated.'); }
+    });
+    $('rules').addEventListener('click', async e => {
+      const edit = e.target.getAttribute && e.target.getAttribute('data-edit');
+      const del = e.target.getAttribute && e.target.getAttribute('data-del');
+      if (edit) { fill(cache.find(r => String(r.id) === edit)); loadVersions(edit); $('ruleForm').scrollIntoView({behavior:'smooth'}); }
+      if (del && confirm('Delete this rule?')) { await App.act(() => App.api('/api/workspaces/' + ws + '/rules/' + del, { method: 'DELETE' }), 'Deleted.'); fill(null); loadRules(); }
+    });
+
+    function body() {
+      return { name:$('rName').value, description:$('rDesc').value, severity:$('rSeverity').value, field:$('rField').value,
+        operator:$('rOperator').value, value:$('rValue').value, threshold:Number($('rThreshold').value||1),
+        groupBy:$('rGroup').value, windowMinutes:Number($('rWindow').value||0), mitre:$('rMitre').value,
+        recommendation:$('rFix').value, enabled:$('rEnabled').checked };
+    }
+    function fill(r) {
+      $('ruleId').value = r ? r.id : '';
+      $('ruleFormTitle').textContent = r ? 'Edit rule (v' + r.version + ')' : 'New rule';
+      $('rName').value = r ? r.name : ''; $('rDesc').value = r ? r.description||'' : '';
+      $('rSeverity').value = r ? r.severity.toLowerCase() : 'high'; $('rField').value = r ? r.field.toLowerCase() : 'raw';
+      $('rOperator').value = r ? r.operator.toLowerCase() : 'contains'; $('rValue').value = r ? r.value : '';
+      $('rThreshold').value = r ? r.threshold : 1; $('rGroup').value = r ? r.groupBy.toLowerCase() : 'none';
+      $('rWindow').value = r ? r.windowMinutes : 0; $('rMitre').value = r ? r.mitre||'' : '';
+      $('rFix').value = r ? r.recommendation||'' : ''; $('rEnabled').checked = r ? r.enabled : true;
+      $('testResult').innerHTML = ''; $('versions').innerHTML = '';
+    }
+    async function loadVersions(id) {
+      const vs = await App.api('/api/workspaces/' + ws + '/rules/' + id + '/versions');
+      $('versions').innerHTML = '<h2>History</h2><table><tbody>' + vs.map(v => '<tr><td>v' + v.version + '</td><td>' + App.esc(App.when(v.changedAt)) + '</td><td>' + App.esc(v.changedByName||'') + '</td><td>' + (v.version !== cache.find(r=>String(r.id)===id).version ? '<button class="btn alt small" data-restore="' + v.version + '">Restore</button>' : '') + '</td></tr>').join('') + '</tbody></table>';
+    }
+    $('versions').addEventListener('click', async e => {
+      const v = e.target.getAttribute && e.target.getAttribute('data-restore');
+      if (!v) return;
+      const saved = await App.act(() => App.api('/api/workspaces/' + ws + '/rules/' + $('ruleId').value + '/versions/' + v + '/restore', { method: 'POST' }), 'Restored.');
+      await loadRules(); fill(saved);
+    });
+    if (canEdit) {
+      $('ruleForm').addEventListener('submit', async e => {
+        e.preventDefault();
+        const id = $('ruleId').value;
+        const saved = await App.act(() => App.api('/api/workspaces/' + ws + '/rules' + (id?'/'+id:''), { method: id?'PUT':'POST', json: body() }), 'Saved.');
+        fill(null); loadRules();
+      });
+      $('resetRule').addEventListener('click', () => fill(null));
+      $('testRule').addEventListener('click', async () => {
+        try {
+          const r = await App.api('/api/workspaces/' + ws + '/rules/test', { method: 'POST', json: body() });
+          $('testResult').innerHTML = '<div class="' + (r.fires?'err':'ok') + '"><b>' + (r.fires?'Fires':'Does not fire') + '</b> on ' + App.esc(r.file) + ': ' + r.matched + ' of ' + r.events + ' match' + (r.timedOut?' (regex stopped — too slow)':'') + '.</div>';
+        } catch (e) { $('testResult').innerHTML = '<div class="err">' + App.esc(e.message) + '</div>'; }
+      });
+    }
+
+    async function loadTemplates() {
+      const list = await App.api('/api/workspaces/' + ws + '/rules/templates');
+      $('templates').innerHTML = '<table><thead><tr><th>Category</th><th>Rule</th><th>Severity</th><th></th></tr></thead><tbody>' +
+        list.map(t => '<tr><td>' + App.esc(t.category) + '</td><td><b>' + App.esc(t.name) + '</b><div class="muted">' + App.esc(t.description) + '</div></td><td>' + App.badge(t.severity) + '</td><td>' + (canEdit ? '<button class="btn small" data-import="' + App.esc(t.id) + '">Import</button>' : '') + '</td></tr>').join('') + '</tbody></table>';
+      $('templates').querySelectorAll('[data-import]').forEach(b => b.addEventListener('click', async () => {
+        await App.act(() => App.api('/api/workspaces/' + ws + '/rules/templates/' + b.getAttribute('data-import') + '/import', { method: 'POST' }), 'Imported.');
+        loadRules();
+      }));
+    }
+    if (canEdit) $('importBtn').addEventListener('click', async () => {
+      let payload;
+      try { payload = JSON.parse($('importText').value); } catch (e) { $('importResult').innerHTML = '<div class="err">That is not valid JSON.</div>'; return; }
+      const r = await App.act(() => App.api('/api/workspaces/' + ws + '/rules/import', { method: 'POST', json: payload }), null);
+      $('importResult').innerHTML = '<div class="ok">Imported ' + r.imported + '.</div>' + (r.skipped.length ? '<div class="err">Skipped: ' + r.skipped.map(App.esc).join('; ') + '</div>' : '');
+      loadRules();
+    });
+
+    // -------------------------------------------------------------- Sigma import
+    function renderSigma(data, imported) {
+      const head = (imported != null ? '<div class="ok">Imported ' + imported + ' of ' + data.supported + ' supported.</div>' : '')
+        + '<div class="muted" style="margin:6px 0">' + data.supported + ' of ' + data.total + ' rule(s) can be converted.</div>';
+      $('sigmaResult').innerHTML = head + '<table><thead><tr><th>Rule</th><th>Converts to</th></tr></thead><tbody>' +
+        data.rules.map(r => '<tr><td>' + (r.supported ? '✓ ' : '✕ ') + App.esc(r.title) +
+          (r.note ? '<div class="muted">' + App.esc(r.note) + '</div>' : '') + '</td>' +
+          '<td>' + (r.supported ? App.badge(r.severity) + ' <span class="mono">' + App.esc(r.field + ' ' + r.operator + ' "' + r.value + '"') + '</span>' + (r.mitre ? ' · ' + App.esc(r.mitre) : '') : '<span class="muted">skipped</span>') + '</td></tr>').join('') +
+        '</tbody></table>';
+    }
+    $('sigmaPreview').addEventListener('click', async () => {
+      const data = await App.act(() => App.api('/api/workspaces/' + ws + '/rules/sigma/preview', { method: 'POST', json: { yaml: $('sigmaText').value } }), null);
+      if (data) renderSigma(data, null);
+    });
+    if (canEdit) $('sigmaImport').addEventListener('click', async () => {
+      const data = await App.act(() => App.api('/api/workspaces/' + ws + '/rules/sigma/import', { method: 'POST', json: { yaml: $('sigmaText').value } }), null);
+      if (data) { renderSigma(data, data.imported); loadRules(); }
+    });
+
+    loadRules();
+  })();
+</script>
+</body>
+</html>

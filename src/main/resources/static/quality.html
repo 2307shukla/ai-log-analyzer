@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Detection quality - AI Log Analyzer</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/team.css">
+</head>
+<body>
+<main class="wrap">
+  <div class="page-head"><h1>Detection quality</h1>
+    <div class="muted">Measured on a labelled synthetic corpus — not a claim. Precision, recall and ATT&amp;CK coverage of the built-in detectors.</div></div>
+
+  <div class="panel"><div class="tiles" id="tiles"></div></div>
+
+  <div class="panel">
+    <h2>How this is measured</h2>
+    <ul class="muted" style="margin:0;padding-left:18px">
+      <li><b>True positive</b> — an expected rule fired on a log labelled malicious.</li>
+      <li><b>Missed (false negative)</b> — an expected rule did not fire on a malicious log.</li>
+      <li><b>False positive</b> — any finding raised on a log labelled clean.</li>
+      <li><b>Precision</b> = TP / (TP + FP). <b>Recall</b> = TP / (TP + FN). <b>Coverage</b> = ATT&amp;CK techniques exercised / techniques the engine maps.</li>
+    </ul>
+    <p class="muted" style="margin-top:8px">Labels are partial: extra detections beyond the labelled set are noted, not counted against precision. The corpus is the bundled sample logs plus benign traffic.</p>
+  </div>
+
+  <div class="panel">
+    <h2>Per-file results</h2>
+    <div class="tablewrap" id="files"></div>
+  </div>
+</main>
+<script src="/app.js"></script>
+<script>
+  (async function () {
+    const ctx = await App.start('analytics');
+    if (!ctx) return;
+    let r;
+    try { r = await App.api('/api/benchmark'); }
+    catch (e) { document.getElementById('tiles').innerHTML = '<div class="err">Could not load the benchmark.</div>'; return; }
+
+    const pct = v => (v * 100).toFixed(1) + '%';
+    document.getElementById('tiles').innerHTML =
+      tile('Precision', pct(r.precision)) +
+      tile('Recall', pct(r.recall)) +
+      tile('F1', r.f1.toFixed(3)) +
+      tile('ATT&CK coverage', pct(r.coverage) + ' (' + r.techniquesCovered + '/' + r.techniquesTotal + ')') +
+      tile('True positives', r.truePositives) +
+      tile('Missed', r.falseNegatives, r.falseNegatives ? 'crit' : '') +
+      tile('False positives', r.falsePositives, r.falsePositives ? 'crit' : '') +
+      tile('Corpus', (r.maliciousFiles + r.cleanFiles) + ' logs');
+
+    document.getElementById('files').innerHTML =
+      '<table><thead><tr><th>Log</th><th>Label</th><th>Expected</th><th>Detected</th><th>Missed</th><th>Also flagged</th></tr></thead><tbody>' +
+      r.files.map(f => '<tr><td class="mono">' + App.esc(f.file) + '</td>' +
+        '<td>' + (f.malicious ? '<span class="pill">malicious</span>' : '<span class="pill">clean</span>') + '</td>' +
+        '<td>' + f.expected + '</td><td>' + f.detected + '</td>' +
+        '<td>' + (f.missed ? '<span class="err">' + App.esc(f.missedRules.join(', ')) + '</span>' : '0') + '</td>' +
+        '<td class="muted">' + App.esc((f.unexpected || []).join(', ')) + '</td></tr>').join('') +
+      '</tbody></table>';
+
+    function tile(k, v, cls) { return '<div class="tile"><div class="k">' + k + '</div><div class="v ' + (cls || '') + '">' + v + '</div></div>'; }
+  })();
+</script>
+</body>
+</html>

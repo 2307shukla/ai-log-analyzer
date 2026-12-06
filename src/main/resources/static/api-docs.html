@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>API docs - AI Log Analyzer</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/team.css">
+<style>pre { background: var(--accent); color: var(--accent-text); padding: 12px 14px; border-radius: 8px; overflow-x: auto; font-size: 12.5px; }</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="page-head"><h1>API</h1><div class="muted">Call this workspace's API from scripts and CI with an API key.</div></div>
+
+  <div class="panel">
+    <h2>Interactive reference</h2>
+    <p>The full OpenAPI reference, with every endpoint and schema, is at
+      <a class="link" href="/swagger-ui.html">Swagger UI</a> · <a class="link" href="/v3/api-docs">OpenAPI JSON</a>.</p>
+  </div>
+
+  <div class="panel">
+    <h2>Authentication</h2>
+    <p>Create a key under <a class="link" href="/settings.html">Settings → API keys</a> (admin). A key works only in its own workspace and carries a viewer or analyst role. Send it as a bearer token:</p>
+    <pre id="auth">Authorization: Bearer lap_xxxxxxxx</pre>
+    <p class="muted">Keys are limited to 60 requests a minute. The key is shown once; only its hash is stored.</p>
+  </div>
+
+  <div class="panel">
+    <h2>Examples</h2>
+    <p>List open cases:</p>
+    <pre id="ex1"></pre>
+    <p>Create a detection rule (analyst key):</p>
+    <pre id="ex2"></pre>
+    <p>Stream log lines (uses the separate ingest key from the workspace page, not an API key):</p>
+    <pre id="ex3"></pre>
+    <p>Download the executive report:</p>
+    <pre id="ex4"></pre>
+  </div>
+</main>
+<script src="/app.js"></script>
+<script>
+  (async function () {
+    const ctx = await App.start('settings');
+    if (!ctx) return;
+    const ws = App.wsId();
+    const base = location.origin;
+    document.getElementById('ex1').textContent =
+      'curl -H "Authorization: Bearer $KEY" \\\n  "' + base + '/api/workspaces/' + ws + '/findings?status=open"';
+    document.getElementById('ex2').textContent =
+      'curl -X POST -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \\\n' +
+      '  -d \'{"name":"Log4Shell","field":"raw","operator":"contains","value":"${jndi:","severity":"critical"}\' \\\n' +
+      '  "' + base + '/api/workspaces/' + ws + '/rules"';
+    document.getElementById('ex3').textContent =
+      'curl -X POST -H "Authorization: Bearer $INGEST_KEY" --data-binary @app.log \\\n  "' + base + '/api/ingest"';
+    document.getElementById('ex4').textContent =
+      'curl -H "Authorization: Bearer $KEY" \\\n  "' + base + '/api/workspaces/' + ws + '/report?type=executive&format=md"';
+  })();
+</script>
+</body>
+</html>

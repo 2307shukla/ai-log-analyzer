@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Profile - AI Log Analyzer</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/team.css">
+</head>
+<body>
+<main class="wrap">
+  <div class="page-head"><h1>Your account</h1><div class="muted" id="sub"></div></div>
+
+  <div class="cols">
+    <div class="panel">
+      <h2>Profile</h2>
+      <label for="name">Name</label><input class="full" id="name" maxlength="80">
+      <label for="theme">Theme</label>
+      <select class="full" id="theme"><option value="light">Light</option><option value="dark">Dark</option></select>
+      <button class="btn" id="saveProfile" style="margin-top:10px">Save</button>
+    </div>
+    <div class="panel">
+      <h2>Change password</h2>
+      <label for="cur">Current password</label><input class="full" id="cur" type="password" autocomplete="current-password">
+      <label for="new">New password</label><input class="full" id="new" type="password" autocomplete="new-password">
+      <div class="muted">At least 10 characters. Every other session is signed out.</div>
+      <button class="btn" id="changePw" style="margin-top:10px">Change password</button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Two-factor authentication</h2>
+    <div id="twofa"></div>
+  </div>
+
+  <div class="panel">
+    <h2>Where you're signed in</h2>
+    <div class="tablewrap" id="sessions"></div>
+    <button class="btn alt small" id="endOthers" style="margin-top:8px">Sign out everywhere else</button>
+  </div>
+
+  <div class="panel">
+    <h2>Recent sign-ins</h2>
+    <div class="tablewrap" id="logins"></div>
+  </div>
+</main>
+<script src="/app.js"></script>
+<script>
+  (async function () {
+    const ctx = await App.start('profile');
+    if (!ctx) return;
+    const $ = id => document.getElementById(id);
+    let profile;
+
+    async function loadProfile() {
+      profile = await App.api('/api/account/profile');
+      $('sub').textContent = profile.email + ' · joined ' + App.day(profile.createdAt);
+      $('name').value = profile.name;
+      $('theme').value = profile.theme;
+      renderTwoFa();
+    }
+    $('saveProfile').addEventListener('click', async () => {
+      await App.act(() => App.api('/api/account/profile', { method: 'PUT', json: { name: $('name').value, theme: $('theme').value } }), 'Saved.');
+      App.applyTheme($('theme').value);
+    });
+    $('changePw').addEventListener('click', async () => {
+      const r = await App.act(() => App.api('/api/account/password', { method: 'POST', json: { current: $('cur').value, password: $('new').value } }), 'Password changed.');
+      $('cur').value = ''; $('new').value = '';
+      loadSessions();
+    });
+
+    function renderTwoFa() {
+      if (profile.twoFactorEnabled) {
+        $('twofa').innerHTML = '<div class="ok">Two-factor authentication is <b>on</b>.</div>' +
+          '<div class="row" style="margin-top:10px"><input id="offPw" type="password" placeholder="Password" style="width:160px"><input id="offCode" placeholder="6-digit code" style="width:120px"><button class="btn danger" id="disable">Turn off</button></div>';
+        $('disable').addEventListener('click', async () => {
+          await App.act(() => App.api('/api/account/2fa/disable', { method: 'POST', json: { password: $('offPw').value, code: $('offCode').value } }), '2FA turned off.');
+          loadProfile();
+        });
+      } else {
+        $('twofa').innerHTML = '<div class="muted">Add a second step at sign-in with an authenticator app (Google Authenticator, Authy, 1Password…).</div>' +
+          '<div class="row" style="margin-top:10px"><input id="setupPw" type="password" placeholder="Your password" style="width:180px"><button class="btn" id="setup">Begin setup</button></div><div id="setupArea"></div>';
+        $('setup').addEventListener('click', beginSetup);
+      }
+    }
+    async function beginSetup() {
+      let data;
+      try { data = await App.api('/api/account/2fa/setup', { method: 'POST', json: { password: $('setupPw').value } }); }
+      catch (e) { App.flash(e.message, true); return; }
+      $('setupArea').innerHTML =
+        '<div class="panel" style="margin-top:10px"><p>1. Add this secret to your authenticator app by hand, or tap the link on your phone:</p>' +
+        '<div class="secret">' + App.esc(data.secret) + '</div>' +
+        '<p style="margin-top:8px"><a class="link" href="' + App.esc(data.uri) + '">Open in your authenticator app</a> (the secret stays on this page — it is never sent to anyone else).</p>' +
+        '<p style="margin-top:8px">2. Enter the current 6-digit code to confirm:</p>' +
+        '<div class="row"><input id="confirmCode" placeholder="123456" style="width:120px"><button class="btn" id="confirm">Enable</button></div></div>';
+      $('confirm').addEventListener('click', async () => {
+        try {
+          const r = await App.api('/api/account/2fa/enable', { method: 'POST', json: { code: $('confirmCode').value } });
+          $('setupArea').innerHTML = '<div class="panel" style="margin-top:10px"><div class="ok"><b>2FA is on.</b> Save these single-use recovery codes somewhere safe — each works once if you lose your phone:</div><div class="secret" style="margin-top:8px">' + r.recoveryCodes.map(App.esc).join('  ') + '</div></div>';
+          profile.twoFactorEnabled = true;
+        } catch (e) { App.flash(e.message, true); }
+      });
+    }
+
+    async function loadSessions() {
+      const list = await App.api('/api/account/sessions');
+      $('sessions').innerHTML = '<table><thead><tr><th>Address</th><th>Device</th><th>Started</th><th>Last seen</th><th></th></tr></thead><tbody>' +
+        list.map(s => '<tr><td class="mono">' + App.esc(s.ip||'') + '</td><td>' + App.esc((s.userAgent||'').slice(0,60)) + '</td><td>' + App.esc(App.when(s.createdAt)) + '</td><td>' + App.esc(App.when(s.lastSeen)) + (s.current?' <span class="pill">this one</span>':'') + '</td><td>' + (s.current?'':'<button class="btn alt small" data-end="' + s.id + '">End</button>') + '</td></tr>').join('') + '</tbody></table>';
+      $('sessions').querySelectorAll('[data-end]').forEach(b => b.addEventListener('click', async () => {
+        await App.act(() => App.api('/api/account/sessions/' + b.getAttribute('data-end'), { method: 'DELETE' }), 'Session ended.');
+        loadSessions();
+      }));
+    }
+    $('endOthers').addEventListener('click', async () => {
+      const r = await App.act(() => App.api('/api/account/sessions', { method: 'DELETE' }), null);
+      App.flash('Ended ' + r.ended + ' other session(s).'); loadSessions();
+    });
+
+    async function loadLogins() {
+      const list = await App.api('/api/account/logins');
+      $('logins').innerHTML = '<table><thead><tr><th>When</th><th>Result</th><th>Address</th><th>Device</th></tr></thead><tbody>' +
+        list.map(l => '<tr><td>' + App.esc(App.when(l.at)) + '</td><td>' + (l.success?'<span class="ok">success</span>':'<span class="err">' + App.esc(l.reason||'failed') + '</span>') + '</td><td class="mono">' + App.esc(l.ip||'') + '</td><td>' + App.esc((l.userAgent||'').slice(0,50)) + '</td></tr>').join('') + '</tbody></table>';
+    }
+
+    loadProfile(); loadSessions(); loadLogins();
+  })();
+</script>
+</body>
+</html>

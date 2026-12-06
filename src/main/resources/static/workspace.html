@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Workspace - AI Log Analyzer</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/team.css">
+</head>
+<body>
+<main class="wrap">
+  <div class="page-head row" style="justify-content:space-between">
+    <div>
+      <h1 id="wsName">Workspace</h1>
+      <div class="muted"><span id="who"></span> &middot; your role: <b id="role"></b> &middot; <a class="link" href="/">Open the analyzer</a></div>
+    </div>
+    <button class="btn alt small" id="newWs" type="button">New workspace</button>
+  </div>
+
+  <div class="tabs" id="tabs" role="tablist">
+    <button type="button" data-tab="overview" class="on">Overview</button>
+    <button type="button" data-tab="rules">Detection rules</button>
+    <button type="button" data-tab="iocs">Threat indicators</button>
+    <button type="button" data-tab="channels">Alerts</button>
+    <button type="button" data-tab="stream">Live stream</button>
+    <button type="button" data-tab="audit">Audit trail</button>
+  </div>
+  <div id="flash" role="status" aria-live="polite"></div>
+
+  <!-- Overview -->
+  <section data-pane="overview">
+    <div class="panel"><h2>Recent analyses</h2><div id="runs" class="tablewrap"></div></div>
+    <div class="panel">
+      <h2>Members</h2>
+      <div id="members" class="tablewrap"></div>
+      <form class="row admin" id="addMember" style="margin-top:12px">
+        <input id="memberEmail" type="email" placeholder="email of an existing account" aria-label="Member email" style="flex:1;min-width:200px">
+        <select id="memberRole" aria-label="Role"><option>viewer</option><option>analyst</option><option>admin</option><option>owner</option></select>
+        <button class="btn" type="submit">Add member</button>
+      </form>
+    </div>
+    <div class="panel admin">
+      <h2>Settings</h2>
+      <form class="row" id="renameForm"><input id="renameInput" maxlength="80" aria-label="Workspace name" style="flex:1"><button class="btn alt" type="submit">Rename</button></form>
+      <div class="row owner" style="margin-top:12px"><button class="btn danger" id="deleteWs" type="button">Delete this workspace</button><span class="muted">Deletes its rules, indicators, alerts and history.</span></div>
+    </div>
+  </section>
+
+  <!-- Rules -->
+  <section data-pane="rules" hidden>
+    <div class="panel"><h2>Rules</h2><div id="rules" class="tablewrap"></div></div>
+    <form class="panel analyst" id="ruleForm">
+      <h2 id="ruleFormTitle">New rule</h2>
+      <input type="hidden" id="ruleId">
+      <div class="grid">
+        <div><label for="rName">Name</label><input class="full" id="rName" maxlength="120" required></div>
+        <div><label for="rSeverity">Severity</label><select class="full" id="rSeverity"><option>critical</option><option selected>high</option><option>medium</option><option>low</option></select></div>
+        <div><label for="rField">Field</label><select class="full" id="rField">
+          <option value="raw">whole line</option><option value="path">path</option><option value="ip">IP address</option><option value="user">user</option>
+          <option value="user_agent">user agent</option><option value="status">status code</option><option value="level">level</option>
+          <option value="category">category</option><option value="detail">detail</option><option value="method">method</option></select></div>
+        <div><label for="rOperator">Operator</label><select class="full" id="rOperator">
+          <option value="contains">contains</option><option value="equals">equals</option><option value="starts_with">starts with</option>
+          <option value="regex">matches regex</option><option value="at_least">number at least</option></select></div>
+        <div style="grid-column:1/-1"><label for="rValue">Value</label><input class="full mono" id="rValue" maxlength="300" required></div>
+        <div><label for="rThreshold">Fire when at least</label><input class="full" id="rThreshold" type="number" min="1" value="1"></div>
+        <div><label for="rGroup">counted per</label><select class="full" id="rGroup"><option value="none">whole log</option><option value="ip">IP address</option><option value="user">user</option></select></div>
+        <div><label for="rWindow">within minutes (0 = whole log)</label><input class="full" id="rWindow" type="number" min="0" value="0"></div>
+        <div><label for="rMitre">MITRE technique (optional)</label><input class="full" id="rMitre" maxlength="120" placeholder="T1110.001 Password Guessing"></div>
+        <div style="grid-column:1/-1"><label for="rDesc">Description</label><input class="full" id="rDesc" maxlength="500"></div>
+        <div style="grid-column:1/-1"><label for="rFix">Recommendation</label><input class="full" id="rFix" maxlength="500"></div>
+      </div>
+      <label><input type="checkbox" id="rEnabled" checked> Enabled</label>
+      <div class="row" style="margin-top:10px">
+        <button class="btn" type="submit">Save rule</button>
+        <button class="btn alt" type="button" id="testRule">Test on loaded log</button>
+        <button class="btn alt" type="button" id="resetRule">Clear</button>
+      </div>
+      <div id="testResult" style="margin-top:10px"></div>
+      <div id="versions" style="margin-top:10px"></div>
+    </form>
+  </section>
+
+  <!-- IOCs -->
+  <section data-pane="iocs" hidden>
+    <div class="panel analyst">
+      <h2>Add indicators</h2>
+      <div class="muted">One per line. Add a note after <code>#</code>. IP indicators are single addresses.</div>
+      <form id="iocForm">
+        <div class="row" style="margin:8px 0"><label for="iocKind" style="margin:0">Kind</label><select id="iocKind"><option value="ip">IP</option><option value="domain">domain</option><option value="text">text</option></select></div>
+        <textarea id="iocText" aria-label="Indicators" placeholder="203.0.113.7 # C2 from incident 42"></textarea>
+        <button class="btn" type="submit" style="margin-top:8px">Add</button>
+      </form>
+    </div>
+    <div class="panel"><h2>Indicators</h2><div id="iocs" class="tablewrap"></div></div>
+  </section>
+
+  <!-- Channels -->
+  <section data-pane="channels" hidden>
+    <div class="panel"><h2>Alert channels</h2><div id="channels" class="tablewrap"></div></div>
+    <form class="panel admin" id="channelForm">
+      <h2>Add a channel</h2>
+      <div class="grid">
+        <div><label for="cKind">Kind</label><select class="full" id="cKind"><option value="slack">Slack</option><option value="teams">Microsoft Teams</option><option value="webhook">Webhook (signed)</option><option value="email">Email</option></select></div>
+        <div><label for="cName">Name</label><input class="full" id="cName" maxlength="80"></div>
+        <div><label for="cMin">Send findings from</label><select class="full" id="cMin"><option value="critical">critical</option><option value="high" selected>high</option><option value="medium">medium</option><option value="low">low</option></select></div>
+        <div style="grid-column:1/-1"><label for="cTarget">Webhook URL or email address</label><input class="full mono" id="cTarget" maxlength="500" autocomplete="off"></div>
+      </div>
+      <div class="muted" id="cHelp" style="margin-top:6px"></div>
+      <button class="btn" type="submit" style="margin-top:10px">Add channel</button>
+      <div id="channelSecret" style="margin-top:10px"></div>
+    </form>
+  </section>
+
+  <!-- Stream -->
+  <section data-pane="stream" hidden>
+    <div class="panel">
+      <div class="row" style="justify-content:space-between"><h2 style="margin:0">Live stream</h2>
+        <div class="row"><span class="muted" id="streamStats">Not connected</span>
+          <button class="btn alt small" id="snapshot" type="button">Analyse in the analyzer</button>
+          <button class="btn alt small analyst" id="clearStream" type="button">Clear</button></div></div>
+      <div id="streamFindings" style="margin:10px 0"></div>
+      <div class="live" id="live" aria-live="off"></div>
+    </div>
+    <div class="panel admin">
+      <h2>Ingest key</h2>
+      <div class="muted" id="keyInfo"></div>
+      <div class="row" style="margin-top:8px"><button class="btn" id="newKey" type="button">Create new key</button><button class="btn alt" id="revokeKey" type="button">Revoke</button></div>
+      <div id="keyOut" style="margin-top:10px"></div>
+      <div class="muted" style="margin-top:10px">Send lines with <code>curl -X POST $APP/api/ingest -H "Authorization: Bearer $KEY" --data-binary @app.log</code>,
+        or follow a file with <code>scripts/stream-logs.sh</code>.</div>
+    </div>
+  </section>
+
+  <!-- Audit -->
+  <section data-pane="audit" hidden>
+    <div class="panel"><h2>Audit trail</h2><div id="audit" class="tablewrap"></div></div>
+  </section>
+</main>
+<script src="/app.js"></script>
+<script src="/workspace.js"></script>
+</body>
+</html>

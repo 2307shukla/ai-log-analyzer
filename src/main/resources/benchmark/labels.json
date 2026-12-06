@@ -1,0 +1,15 @@
+{
+  "comment": "Labelled synthetic corpus for measuring detection quality. 'malicious' files list the rule ids that SHOULD fire (ground truth); 'clean' files should produce no findings. Precision/recall are computed from these labels - see DetectionBenchmark.",
+  "malicious": [
+    {"file": "samples/apache-access.log", "expected": ["WEB_LOGIN_BRUTE_FORCE", "SQL_INJECTION", "XSS", "PATH_TRAVERSAL", "SCANNER_USER_AGENT", "SENSITIVE_PATH_PROBING"]},
+    {"file": "samples/ssh-auth.log", "expected": ["BRUTE_FORCE", "PASSWORD_SPRAYING", "COMPROMISED_LOGIN", "SSH_ROOT_LOGIN"]},
+    {"file": "samples/linux-syslog.log", "expected": ["SUDO_SU_USAGE", "SUDO_SU_FAILURES", "ACCOUNT_CREATED", "PRIVILEGED_GROUP_CHANGE"]},
+    {"file": "samples/json-lines.jsonl", "expected": ["SQL_INJECTION", "PATH_TRAVERSAL", "BRUTE_FORCE"]},
+    {"file": "samples/spring-boot.log", "expected": ["APP_EXCEPTIONS", "ERROR_BURST"]},
+    {"file": "samples/windows-security.log", "expected": ["BRUTE_FORCE", "COMPROMISED_LOGIN", "ACCOUNT_CREATED", "PRIVILEGED_GROUP_CHANGE", "AUDIT_LOG_CLEARED", "PRIVILEGE_USE", "ACCOUNT_LOCKOUT"]},
+    {"file": "samples/cloudtrail.json", "expected": ["CONSOLE_LOGIN_WITHOUT_MFA", "ROOT_ACCOUNT_USAGE", "IAM_CHANGES", "DELETED_RESOURCES", "CLOUD_LOGGING_DISABLED", "COMPROMISED_LOGIN"]},
+    {"file": "samples/ufw-firewall.log", "expected": ["PORT_SCAN", "FIREWALL_BLOCKS"]},
+    {"file": "samples/kubernetes.log", "expected": ["CRASH_LOOP", "OOM_KILL", "PROBE_FAILURES", "IMAGE_PULL_ERRORS"]}
+  ],
+  "clean": ["benchmark/clean-web.log", "benchmark/clean-ssh.log"]
+}

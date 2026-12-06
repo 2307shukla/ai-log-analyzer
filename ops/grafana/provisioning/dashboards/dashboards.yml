@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: ai-log-analyzer
+    folder: AI Log Analyzer
+    type: file
+    options:
+      path: /var/lib/grafana/dashboards

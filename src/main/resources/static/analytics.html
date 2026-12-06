@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Analytics - AI Log Analyzer</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/team.css">
+</head>
+<body>
+<main class="wrap">
+  <div class="page-head"><h1>Detection analytics</h1><div class="muted">Totals, trends and reports from this workspace's findings.</div></div>
+
+  <div class="panel">
+    <div class="row" style="justify-content:space-between">
+      <select id="days" aria-label="Time range">
+        <option value="7">7 days</option><option value="30" selected>30 days</option>
+        <option value="90">90 days</option><option value="180">180 days</option><option value="365">1 year</option>
+      </select>
+      <div class="row">
+        <a class="btn alt small" href="/quality.html">Detection quality</a>
+        <a class="btn alt small" id="execMd">Executive (MD)</a>
+        <a class="btn alt small" id="techMd">Technical (MD)</a>
+        <a class="btn alt small" id="csv">Analytics (CSV)</a>
+      </div>
+    </div>
+    <div class="tiles" id="tiles" style="margin-top:12px"></div>
+  </div>
+
+  <div class="cols">
+    <div class="panel"><h2>Severity distribution</h2><div id="severity"></div></div>
+    <div class="panel"><h2>Case status</h2><div id="status"></div></div>
+  </div>
+  <div class="panel"><h2>Detection trend</h2><div id="trend"></div></div>
+  <div class="cols">
+    <div class="panel"><h2>Top attack types</h2><div id="attackTypes"></div></div>
+    <div class="panel"><h2>Top attacker IPs</h2><div class="tablewrap" id="offenders"></div></div>
+  </div>
+</main>
+<script src="/app.js"></script>
+<script>
+  (async function () {
+    const ctx = await App.start('analytics');
+    if (!ctx) return;
+    const ws = App.wsId();
+    const daysSel = document.getElementById('days');
+    daysSel.addEventListener('change', load);
+    load();
+
+    function reportLinks(days) {
+      document.getElementById('execMd').href = '/api/workspaces/' + ws + '/report?type=executive&format=md&days=' + days;
+      document.getElementById('techMd').href = '/api/workspaces/' + ws + '/report?type=technical&format=md&days=' + days;
+      document.getElementById('csv').href = '/api/workspaces/' + ws + '/report?format=csv&days=' + days;
+    }
+
+    async function load() {
+      const days = daysSel.value;
+      reportLinks(days);
+      const a = await App.api('/api/workspaces/' + ws + '/analytics?days=' + days);
+      document.getElementById('tiles').innerHTML =
+        tile('Total findings', a.totalFindings) + tile('Matched events', a.totalHits.toLocaleString()) +
+        tile('Open', a.openCases) + tile('Resolved', a.resolvedCases) +
+        tile('Critical', a.severity.CRITICAL || 0, 'crit') + tile('High', a.severity.HIGH || 0);
+      document.getElementById('severity').innerHTML = bars(['CRITICAL','HIGH','MEDIUM','LOW'].map(s => [s, a.severity[s]||0]));
+      document.getElementById('status').innerHTML = bars(Object.entries(a.status).map(([k,v]) => [k, v]));
+      document.getElementById('trend').innerHTML = spark(a.trend);
+      document.getElementById('attackTypes').innerHTML = a.topAttackTypes.length ? bars(a.topAttackTypes.map(t => [t.label, t.count])) : '<div class="muted">None.</div>';
+      document.getElementById('offenders').innerHTML = a.topOffenders.length ? offTable(a.topOffenders) : '<div class="muted">None.</div>';
+    }
+    function tile(k, v, cls) { return '<div class="tile"><div class="k">' + k + '</div><div class="v ' + (cls||'') + '">' + v + '</div></div>'; }
+    function bars(pairs) {
+      const max = Math.max(1, ...pairs.map(p => p[1]));
+      return pairs.map(([n, v]) => '<div class="bar-row"><div class="n">' + App.esc(n) + '</div><div class="bar-track"><div class="bar-fill" style="width:' + (100*v/max) + '%"></div></div><div style="text-align:right">' + v + '</div></div>').join('') || '<div class="muted">None.</div>';
+    }
+    function spark(trend) {
+      if (!trend.some(d => d.findings > 0)) return '<div class="muted">No findings in this period.</div>';
+      const max = Math.max(1, ...trend.map(d => d.findings));
+      return '<div class="spark">' + trend.map(d => '<span style="height:' + (100*d.findings/max) + '%" title="' + App.esc(d.date) + ': ' + d.findings + '"></span>').join('') + '</div>' +
+        '<div class="muted" style="display:flex;justify-content:space-between;margin-top:4px"><span>' + App.esc(trend[0].date) + '</span><span>' + App.esc(trend[trend.length-1].date) + '</span></div>';
+    }
+    function offTable(list) {
+      return '<table><thead><tr><th>Address</th><th>Events</th><th>Score</th><th>Sightings</th><th>Country</th></tr></thead><tbody>' +
+        list.map(o => '<tr><td class="mono">' + App.esc(o.ip) + '</td><td>' + o.events + '</td><td>' + o.score + '</td><td>' + o.sightings + '</td><td>' + App.esc(o.country) + '</td></tr>').join('') + '</tbody></table>';
+    }
+  })();
+</script>
+</body>
+</html>
