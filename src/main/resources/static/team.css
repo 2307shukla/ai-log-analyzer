@@ -7,7 +7,7 @@
 }
 :root[data-theme="dark"] {
   --bg1: #0f172a; --bg2: #020617; --panel: #111827; --well: #1e293b; --line: #334155;
-  --muted: #94a3b8; --text: #e2e8f0; --accent: #fde047; --accent-text: #0f172a;
+  --muted: #94a3b8; --text: #e2e8f0; --accent: #60a5fa; --accent-text: #0f172a;
   --input-bg: #0b1120; --input-border: #475569; --shadow: rgba(0,0,0,.4);
   --crit: #f87171; --high: #fb923c; --med: #fbbf24; --low: #38bdf8; --ok: #4ade80; --link: #60a5fa;
 }
