@@ -22,7 +22,7 @@ Runs entirely on free tiers: no paid API, no database, no credit card.
 - MITRE ATT&CK heatmap, attack timeline per attacker, and AI root-cause analysis with ordered fixes.
 - Free to run: in-memory database by default (or free Postgres on Neon), no paid API.
 
-![Dashboard](docs/screenshots/dashboard.png)
+![SOC dashboard](docs/screenshots/soc-dashboard.jpg)
 
 ---
 
@@ -61,18 +61,26 @@ Runs entirely on free tiers: no paid API, no database, no credit card.
 
 All screenshots use the bundled sample logs.
 
+**The SOC console** (team pages)
+
+| Cases (triage, assign, notes, search) | Detection analytics and reports |
+|---|---|
+| ![Cases](docs/screenshots/soc-cases.jpg) | ![Analytics](docs/screenshots/soc-analytics.jpg) |
+
+**The analyzer** (open to everyone, no account)
+
+![Analyzer](docs/screenshots/analyzer.jpg)
+
+<details>
+<summary>Earlier captures (analyzer detail)</summary>
+
 | Alerts (AWS CloudTrail sample) | Errors and spikes per minute (Spring Boot sample) |
 |---|---|
 | ![Triggered alerts](docs/screenshots/alerts-cloudtrail.png) | ![Charts](docs/screenshots/charts-spring-minute.png) |
 
-| Top offenders | Mobile |
+| Top offenders | Findings with MITRE ATT&CK, evidence and fixes |
 |---|---|
-| ![Top offenders](docs/screenshots/offenders.png) | <img src="docs/screenshots/mobile.png" alt="Mobile layout" width="260"> |
-
-<details>
-<summary>Findings with MITRE ATT&amp;CK, evidence and fixes</summary>
-
-![Findings](docs/screenshots/findings-cloudtrail.png)
+| ![Top offenders](docs/screenshots/offenders.png) | ![Findings](docs/screenshots/findings-cloudtrail.png) |
 </details>
 
 ---

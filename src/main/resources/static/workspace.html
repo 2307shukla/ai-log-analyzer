@@ -9,16 +9,12 @@
 </head>
 <body>
 <main class="wrap">
-  <div class="row" style="justify-content:space-between">
+  <div class="page-head row" style="justify-content:space-between">
     <div>
       <h1 id="wsName">Workspace</h1>
       <div class="muted"><span id="who"></span> &middot; your role: <b id="role"></b> &middot; <a class="link" href="/">Open the analyzer</a></div>
     </div>
-    <div class="row">
-      <select id="wsSelect" aria-label="Workspace"></select>
-      <button class="btn alt small" id="newWs" type="button">New workspace</button>
-      <button class="btn alt small" id="logout" type="button">Sign out</button>
-    </div>
+    <button class="btn alt small" id="newWs" type="button">New workspace</button>
   </div>
 
   <div class="tabs" id="tabs" role="tablist">
@@ -141,6 +137,7 @@
     <div class="panel"><h2>Audit trail</h2><div id="audit" class="tablewrap"></div></div>
   </section>
 </main>
+<script src="/app.js"></script>
 <script src="/workspace.js"></script>
 </body>
 </html>

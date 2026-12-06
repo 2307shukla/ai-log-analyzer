@@ -53,6 +53,14 @@ public class GlobalExceptionHandler {
         return ResponseEntity.badRequest().body(body("Bad value for " + ex.getName() + ".", null));
     }
 
+    /** A wrong HTTP method (e.g. GET on a POST-only route) is a 405, not a server error. */
+    @ExceptionHandler(org.springframework.web.HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<Map<String, Object>> methodNotAllowed(
+            org.springframework.web.HttpRequestMethodNotSupportedException ex) {
+        return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED)
+                .body(body("That method is not allowed here.", null));
+    }
+
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<Map<String, Object>> tooLarge(MaxUploadSizeExceededException ex) {
         return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)

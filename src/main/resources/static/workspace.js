@@ -64,32 +64,21 @@
 
   // ------------------------------------------------------------ workspaces
   async function init() {
-    const me = await api('/api/auth/me');
-    if (!me.authenticated) { location.href = '/login.html'; return; }
-    $('who').textContent = me.user.name + ' (' + me.user.email + ')';
-    if (!me.workspaces.length) {
-      const name = prompt('Name your first workspace', me.user.name + "'s workspace");
-      if (!name) return;
-      await api('/api/workspaces', { method: 'POST', json: { name } });
-      return init();
-    }
-    ws = me.currentWorkspace || me.workspaces[0].id;
-    $('wsSelect').innerHTML = me.workspaces.map(w => '<option value="' + w.id + '"' + (w.id === ws ? ' selected' : '') + '>' + esc(w.name) + '</option>').join('');
-    if (!me.currentWorkspace) await api('/api/workspaces/' + ws + '/select', { method: 'POST' });
+    // App.start renders the shared top navigation bar (workspace picker, theme, sign-out) and
+    // guarantees a signed-in user with a selected workspace.
+    const ctx = await App.start('workspace');
+    if (!ctx) return;
+    ws = ctx.ws;
+    role = ctx.role;
+    $('who').textContent = ctx.me.user.name + ' (' + ctx.me.user.email + ')';
     load(tab);
   }
-  $('wsSelect').addEventListener('change', async e => {
-    await act(() => api('/api/workspaces/' + e.target.value + '/select', { method: 'POST' }));
-    if (source) { source.close(); source = null; }
-    init();
-  });
   $('newWs').addEventListener('click', async () => {
     const name = prompt('Name of the new workspace');
     if (!name) return;
     await act(() => api('/api/workspaces', { method: 'POST', json: { name } }), 'Workspace created.');
-    init();
+    location.reload();
   });
-  $('logout').addEventListener('click', async () => { await fetch('/api/auth/logout', { method: 'POST' }); location.href = '/'; });
 
   // --------------------------------------------------------------- overview
   async function overview() {
