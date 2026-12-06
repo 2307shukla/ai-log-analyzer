@@ -1,5 +1,7 @@
 package com.abhijeet.loganalyzer.security;
 
+import com.abhijeet.loganalyzer.team.SecurityRepository;
+import com.abhijeet.loganalyzer.team.TeamRepository;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.MediaType;
@@ -8,6 +10,7 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 
 /**
@@ -33,8 +36,12 @@ public class SecurityConfig {
     }
 
     @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http, HttpSessionSecurityContextRepository contexts) throws Exception {
+    public SecurityFilterChain filterChain(HttpSecurity http, HttpSessionSecurityContextRepository contexts,
+                                           SecurityRepository securityData, TeamRepository team,
+                                           SessionTracker sessions) throws Exception {
         http
+                .addFilterBefore(new SessionGuardFilter(sessions), AnonymousAuthenticationFilter.class)
+                .addFilterBefore(new ApiKeyAuthFilter(securityData, team), AnonymousAuthenticationFilter.class)
                 .csrf(AbstractHttpConfigurer::disable)
                 .headers(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
@@ -45,7 +52,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(a -> a
                         // The live stream (SSE) finishes on async and error dispatches; the original request was already checked.
                         .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ASYNC, jakarta.servlet.DispatcherType.ERROR).permitAll()
-                        .requestMatchers("/api/workspaces/**").authenticated()
+                        .requestMatchers("/api/workspaces/**", "/api/account/**").authenticated()
                         .anyRequest().permitAll())
                 .exceptionHandling(e -> e.authenticationEntryPoint((request, response, ex) -> {
                     response.setStatus(401);

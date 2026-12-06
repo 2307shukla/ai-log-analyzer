@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Settings - AI Log Analyzer</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/team.css">
+</head>
+<body>
+<main class="wrap">
+  <div class="page-head"><h1>Workspace settings</h1><div class="muted" id="sub"></div></div>
+
+  <div class="panel">
+    <h2>General</h2>
+    <div class="grid">
+      <div><label for="tz">Timezone</label><input class="full" id="tz" list="tzList" placeholder="UTC"><datalist id="tzList"></datalist></div>
+      <div><label for="retention">Keep data for</label><select class="full" id="retention"></select></div>
+      <div><label for="archive">Archive older than</label><select class="full" id="archive"></select></div>
+    </div>
+    <div class="muted" style="margin-top:6px">Analyses older than the retention period are deleted daily (cases still being investigated are kept). Archiving hides older runs from the default views first.</div>
+    <button class="btn admin" id="saveGeneral" style="margin-top:10px">Save</button>
+  </div>
+
+  <div class="panel">
+    <h2>IP allowlist</h2>
+    <div class="muted">When set, only these addresses or CIDR ranges can reach this workspace (one per line). Leave empty to allow everyone. Your current address will not be locked out.</div>
+    <textarea id="allowlist" class="admin" placeholder="203.0.113.0/24&#10;198.51.100.7" style="margin-top:8px"></textarea>
+    <button class="btn admin" id="saveAllow" style="margin-top:8px">Save allowlist</button>
+  </div>
+
+  <div class="panel">
+    <h2>API keys</h2>
+    <div class="muted">Keys let scripts call this workspace's API with <code>Authorization: Bearer lap_…</code>. See <a class="link" href="/api-docs.html">API docs</a>.</div>
+    <div class="tablewrap" id="keys" style="margin-top:10px"></div>
+    <form class="row admin" id="keyForm" style="margin-top:10px">
+      <input id="keyName" placeholder="Key name (e.g. CI pipeline)" maxlength="80" style="flex:1;min-width:180px">
+      <select id="keyRole"><option value="viewer">viewer (read only)</option><option value="analyst">analyst (read + write)</option></select>
+      <button class="btn" type="submit">Create key</button>
+    </form>
+    <div id="keyOut" style="margin-top:10px"></div>
+  </div>
+</main>
+<script src="/app.js"></script>
+<script>
+  (async function () {
+    const ctx = await App.start('settings');
+    if (!ctx) return;
+    const ws = App.wsId();
+    const $ = id => document.getElementById(id);
+    const isAdmin = App.can(ctx.role, 'admin');
+    $('sub').textContent = isAdmin ? 'Admins can change these settings.' : 'Only admins can change these; you have ' + ctx.role + ' access.';
+    if (!isAdmin) document.querySelectorAll('.admin').forEach(el => { el.disabled = true; });
+
+    try {
+      const tzs = Intl.supportedValuesOf ? Intl.supportedValuesOf('timeZone') : ['UTC'];
+      $('tzList').innerHTML = tzs.map(t => '<option value="' + App.esc(t) + '">').join('');
+    } catch (e) { /* older browser: free text still works */ }
+
+    const s = await App.api('/api/workspaces/' + ws + '/settings');
+    const choices = s.retentionChoices || [30, 90, 180, 365];
+    $('retention').innerHTML = choices.map(d => '<option value="' + d + '"' + (d === s.retentionDays ? ' selected' : '') + '>' + d + ' days</option>').join('');
+    $('archive').innerHTML = '<option value="0"' + (s.archiveDays === 0 ? ' selected' : '') + '>Never</option>' +
+      choices.map(d => '<option value="' + d + '"' + (d === s.archiveDays ? ' selected' : '') + '>' + d + ' days</option>').join('');
+    $('tz').value = s.timezone;
+    $('allowlist').value = s.ipAllowlist || '';
+
+    $('saveGeneral').addEventListener('click', async () => {
+      await App.act(() => App.api('/api/workspaces/' + ws + '/settings', { method: 'PUT', json: {
+        timezone: $('tz').value.trim(), retentionDays: Number($('retention').value), archiveDays: Number($('archive').value) } }), 'Settings saved.');
+    });
+    $('saveAllow').addEventListener('click', async () => {
+      await App.act(() => App.api('/api/workspaces/' + ws + '/settings', { method: 'PUT', json: { ipAllowlist: $('allowlist').value } }), 'Allowlist saved.');
+    });
+
+    async function loadKeys() {
+      if (!isAdmin) { $('keys').innerHTML = '<div class="muted">Only admins can see API keys.</div>'; return; }
+      const list = await App.api('/api/workspaces/' + ws + '/api-keys');
+      $('keys').innerHTML = list.length ? '<table><thead><tr><th>Name</th><th>Prefix</th><th>Role</th><th>Last used</th><th></th></tr></thead><tbody>' +
+        list.map(k => '<tr><td>' + App.esc(k.name) + '</td><td class="mono">' + App.esc(k.prefix) + '…</td><td>' + App.esc(k.role) + '</td><td>' + (k.lastUsedAt ? App.esc(App.when(k.lastUsedAt)) : 'never') + '</td><td><button class="btn alt small" data-del="' + k.id + '">Revoke</button></td></tr>').join('') + '</tbody></table>'
+        : '<div class="muted">No API keys yet.</div>';
+      $('keys').querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', async () => {
+        if (!confirm('Revoke this key? Scripts using it stop working.')) return;
+        await App.act(() => App.api('/api/workspaces/' + ws + '/api-keys/' + b.getAttribute('data-del'), { method: 'DELETE' }), 'Revoked.');
+        loadKeys();
+      }));
+    }
+    if (isAdmin) $('keyForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      const r = await App.act(() => App.api('/api/workspaces/' + ws + '/api-keys', { method: 'POST', json: { name: $('keyName').value, role: $('keyRole').value } }), null);
+      $('keyOut').innerHTML = '<div class="muted">' + App.esc(r.note) + '</div><div class="secret">' + App.esc(r.key) + '</div>';
+      $('keyName').value = ''; loadKeys();
+    });
+    loadKeys();
+  })();
+</script>
+</body>
+</html>

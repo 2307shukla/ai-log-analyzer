@@ -38,6 +38,19 @@ public class OpenApiConfig {
                         .url("https://github.com/2307shukla/ai-log-analyzer"))
                 .tags(List.of(
                         new Tag().name("Logs").description("Upload, samples, formats, summary, timeline, AI report, chat and exports"),
+                        new Tag().name("Insights").description("MITRE heatmap, attack timeline, threat intel and AI root cause"),
+                        new Tag().name("Accounts").description("Sign up, sign in, 2FA, password reset"),
+                        new Tag().name("Account").description("Your profile, password, 2FA, sessions and sign-in history"),
+                        new Tag().name("Workspaces").description("Team workspaces, members, roles, history and audit trail"),
+                        new Tag().name("Cases").description("Triage, assign and search findings"),
+                        new Tag().name("Detection rules").description("Custom rules with versions and a test run"),
+                        new Tag().name("Rule marketplace").description("Community templates, import and export"),
+                        new Tag().name("Threat intel").description("Workspace indicators of compromise"),
+                        new Tag().name("Alert channels").description("Slack, Teams, webhook and email alerts"),
+                        new Tag().name("Analytics").description("Detection analytics and report downloads"),
+                        new Tag().name("Settings").description("Timezone, retention policy and IP allowlist"),
+                        new Tag().name("API keys").description("Programmatic access to a workspace"),
+                        new Tag().name("Live stream").description("Push logs in real time and watch them analysed"),
                         new Tag().name("Alerts").description("Configured alert rules")));
     }
 }

@@ -42,6 +42,7 @@ public class SampleCatalog {
             {"cloudtrail", "AWS CloudTrail", "samples/cloudtrail.json"},
             {"firewall", "UFW / iptables firewall", "samples/ufw-firewall.log"},
             {"kubernetes", "Docker / Kubernetes", "samples/kubernetes.log"},
+            {"csv", "CSV export", "samples/csv-export.csv"},
     };
 
     private final Map<String, Sample> samples = new LinkedHashMap<>();

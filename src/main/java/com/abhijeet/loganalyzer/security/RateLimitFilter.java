@@ -51,12 +51,13 @@ public class RateLimitFilter extends OncePerRequestFilter {
                                     FilterChain chain) throws ServletException, IOException {
 
         String uri = request.getRequestURI();
-        String client = clientKey(request.getHeader("X-Forwarded-For"), request.getRemoteAddr());
+        String client = ClientIp.forRateLimit(request);
 
         boolean allowed = true;
         if ("/api/logs/analyze".equals(uri) || "/api/logs/chat".equals(uri) || "/api/logs/root-cause".equals(uri)) {
             allowed = take(analyzeBuckets, ANALYZE_PER_CLIENT, client) && analyzeGlobal.tryConsume(1);
-        } else if ("/api/auth/login".equals(uri) || "/api/auth/register".equals(uri)) {
+        } else if ("/api/auth/login".equals(uri) || "/api/auth/register".equals(uri) || "/api/auth/forgot".equals(uri)
+                || "/api/auth/reset".equals(uri) || "/api/account/password".equals(uri) || uri.startsWith("/api/account/2fa")) {
             // Slows password guessing; BCrypt also makes each attempt cost time.
             allowed = take(authBuckets, AUTH_PER_CLIENT, client);
         } else if (uri.startsWith("/api/ingest")) {

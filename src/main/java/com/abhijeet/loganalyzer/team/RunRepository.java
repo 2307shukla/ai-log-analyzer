@@ -20,7 +20,7 @@ public class RunRepository {
 
     public record Run(long id, String source, String fileName, int events, int riskScore, String riskLevel,
                       int findings, int critical, int high, List<Map<String, Object>> topFindings,
-                      String createdBy, Instant createdAt) {
+                      String createdBy, Instant createdAt, boolean archived) {
     }
 
     private final JdbcClient db;
@@ -59,8 +59,12 @@ public class RunRepository {
                 .query((rs, n) -> new Run(rs.getLong("id"), rs.getString("source"), rs.getString("file_name"),
                         rs.getInt("events"), rs.getInt("risk_score"), rs.getString("risk_level"), rs.getInt("findings"),
                         rs.getInt("critical_count"), rs.getInt("high_count"), parse(rs.getString("top_findings")),
-                        rs.getString("display_name"), TeamRepository.instant(rs, "created_at")))
+                        rs.getString("display_name"), TeamRepository.instant(rs, "created_at"), rs.getBoolean("archived")))
                 .list();
+    }
+
+    public List<Run> archived(long workspaceId) {
+        return recent(workspaceId, 5_000).stream().filter(Run::archived).toList();
     }
 
     private static int count(List<Finding> findings, Severity severity) {

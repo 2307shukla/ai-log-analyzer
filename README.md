@@ -37,7 +37,7 @@ Runs entirely on free tiers: no paid API, no database, no credit card.
 
 ## Features
 
-- **9 log formats, detected automatically** per line (mixed files work), with a manual override and one sample file per format.
+- **10 log formats, detected automatically** per line (mixed files work), with a manual override and one sample file per format — including CSV exports mapped by column (timestamp, ip, method, path, status, user, message…).
 - **34 deterministic detection rules**: brute force, password spraying, break-ins after failed logins, SQLi/XSS/traversal, scanners, sudo/su abuse, new accounts and admin-group changes, cleared audit logs, AWS root use, logins without MFA, IAM changes, deleted resources, disabled logging, port scans, Java exception spikes, ERROR bursts, crash loops and OOM kills.
 - **MITRE ATT&CK** technique on every security finding, from one static local table.
 - **Severity scoring** (low/medium/high/critical) per finding, per IP and for the whole file.

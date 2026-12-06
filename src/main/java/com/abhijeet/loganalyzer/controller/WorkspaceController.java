@@ -2,6 +2,7 @@ package com.abhijeet.loganalyzer.controller;
 
 import com.abhijeet.loganalyzer.security.ApiException;
 import com.abhijeet.loganalyzer.security.CurrentUser;
+import com.abhijeet.loganalyzer.team.FindingRepository;
 import com.abhijeet.loganalyzer.team.Role;
 import com.abhijeet.loganalyzer.team.RunRepository;
 import com.abhijeet.loganalyzer.team.TeamRepository;
@@ -53,7 +54,10 @@ public class WorkspaceController {
     private final RunRepository runs;
     private final WorkspaceAccess access;
 
-    public WorkspaceController(TeamRepository team, RunRepository runs, WorkspaceAccess access) {
+    private final FindingRepository findings;
+
+    public WorkspaceController(TeamRepository team, RunRepository runs, WorkspaceAccess access, FindingRepository findings) {
+        this.findings = findings;
         this.team = team;
         this.runs = runs;
         this.access = access;
@@ -183,6 +187,7 @@ public class WorkspaceController {
             throw ApiException.badRequest("A workspace needs at least one owner. Make someone else owner first.");
         }
         team.removeMember(id, userId);
+        findings.unassign(id, userId);
         team.audit(id, ctx.userId(), self ? "member.leave" : "member.remove", "user " + userId);
         return ResponseEntity.noContent().build();
     }

@@ -5,6 +5,7 @@ import com.abhijeet.loganalyzer.model.LogEvent;
 import com.abhijeet.loganalyzer.model.LogSummary;
 import com.abhijeet.loganalyzer.notify.NotificationService;
 import com.abhijeet.loganalyzer.service.LogAnalysisService;
+import com.abhijeet.loganalyzer.team.AnalysisRecorder;
 import com.abhijeet.loganalyzer.team.TeamRepository;
 import com.abhijeet.loganalyzer.team.WorkspaceContexts;
 import io.micrometer.core.instrument.Gauge;
@@ -59,13 +60,14 @@ public class StreamHub {
     private final NotificationService notifications;
     private final TeamRepository team;
     private final MeterRegistry metrics;
+    private final AnalysisRecorder recorder;
     private final int maxEvents;
     private final int maxWorkspaces;
     private final Map<Long, Stream> streams = new LinkedHashMap<>(16, 0.75f, true);
     private long lastHeartbeat = System.currentTimeMillis();
 
     public StreamHub(LogAnalysisService analysis, WorkspaceContexts contexts, NotificationService notifications,
-                     TeamRepository team, MeterRegistry metrics,
+                     TeamRepository team, MeterRegistry metrics, AnalysisRecorder recorder,
                      @Value("${stream.max-events-per-workspace:10000}") int maxEvents,
                      @Value("${stream.max-workspaces:20}") int maxWorkspaces) {
         this.analysis = analysis;
@@ -73,6 +75,7 @@ public class StreamHub {
         this.notifications = notifications;
         this.team = team;
         this.metrics = metrics;
+        this.recorder = recorder;
         this.maxEvents = maxEvents;
         this.maxWorkspaces = maxWorkspaces;
         Gauge.builder("loganalyzer.stream.subscribers", this, StreamHub::subscriberCount).register(metrics);
@@ -203,10 +206,19 @@ public class StreamHub {
         send(s, "stats", stats(s, summary));
         if (!fresh.isEmpty()) {
             send(s, "findings", Map.of("findings", fresh));
+            // Newly fired rules become cases, so streamed attacks can be assigned and tracked too.
+            recorder.store(s.workspaceId, "stream", "live stream", events.size(), only(summary, fresh), null);
             String name = team.findWorkspace(s.workspaceId).map(TeamRepository.Workspace::name).orElse("workspace");
             notifications.dispatchStream(new NotificationService.AlertEvent(s.workspaceId, name, "stream", "live stream",
                     summary.riskLevel(), summary.riskScore(), fresh));
         }
+    }
+
+    private static LogSummary only(LogSummary s, List<Finding> findings) {
+        return new LogSummary(s.totalLines(), s.parsedEvents(), s.topIps(), s.statusClasses(), s.topPaths(),
+                s.authFailuresByIp(), s.suspiciousPaths(), s.signals(), s.riskScore(), s.riskLevel(), findings,
+                List.of(), s.timelineBucketMinutes(), s.firstSeen(), s.lastSeen(), s.uniqueIps(), s.topUserAgents(),
+                s.formats(), s.detectedFormat(), s.suspiciousIps(), s.geoipSource(), s.alerts());
     }
 
     private Map<String, Object> stats(Stream s, LogSummary summary) {

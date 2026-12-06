@@ -11,6 +11,7 @@ public enum LogFormat {
     CLOUDTRAIL("AWS CloudTrail"),
     FIREWALL("UFW / iptables firewall"),
     CONTAINER("Docker / Kubernetes"),
+    CSV("CSV export"),
     UNKNOWN("Unrecognised");
 
     private final String label;

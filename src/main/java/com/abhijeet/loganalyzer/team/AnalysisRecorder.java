@@ -20,12 +20,15 @@ public class AnalysisRecorder {
 
     private final RunRepository runs;
     private final TeamRepository team;
+    private final FindingRepository findings;
     private final NotificationService notifications;
     private final MeterRegistry metrics;
 
-    public AnalysisRecorder(RunRepository runs, TeamRepository team, NotificationService notifications, MeterRegistry metrics) {
+    public AnalysisRecorder(RunRepository runs, TeamRepository team, FindingRepository findings,
+                            NotificationService notifications, MeterRegistry metrics) {
         this.runs = runs;
         this.team = team;
+        this.findings = findings;
         this.notifications = notifications;
         this.metrics = metrics;
     }
@@ -43,12 +46,18 @@ public class AnalysisRecorder {
             return;
         }
         try {
-            runs.record(ctx.workspaceId(), source, fileName, events, summary, ctx.userId());
+            store(ctx.workspaceId(), source, fileName, events, summary, ctx.userId());
             String wsName = team.findWorkspace(ctx.workspaceId()).map(TeamRepository.Workspace::name).orElse("workspace");
             notifications.dispatch(new NotificationService.AlertEvent(ctx.workspaceId(), wsName, source,
                     fileName == null ? "log" : fileName, summary.riskLevel(), summary.riskScore(), summary.findings()));
         } catch (Exception e) {
             log.warn("Could not record the analysis for workspace {}: {}", ctx.workspaceId(), e.getMessage());
         }
+    }
+
+    /** Keeps the run and its findings (as open cases) without sending alerts. */
+    public void store(long workspaceId, String source, String fileName, int events, LogSummary summary, Long userId) {
+        long run = runs.record(workspaceId, source, fileName, events, summary, userId);
+        findings.save(workspaceId, run, summary);
     }
 }

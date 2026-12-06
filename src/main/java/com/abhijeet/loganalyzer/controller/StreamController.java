@@ -3,6 +3,8 @@ package com.abhijeet.loganalyzer.controller;
 import com.abhijeet.loganalyzer.model.LogEvent;
 import com.abhijeet.loganalyzer.model.LogSummary;
 import com.abhijeet.loganalyzer.security.ApiException;
+import com.abhijeet.loganalyzer.security.IpAllowlist;
+import com.abhijeet.loganalyzer.team.SettingsRepository;
 import com.abhijeet.loganalyzer.service.LogAnalysisService;
 import com.abhijeet.loganalyzer.service.LogParser;
 import com.abhijeet.loganalyzer.service.LogStore;
@@ -50,10 +52,13 @@ public class StreamController {
     private final LogStore store;
     private final LogAnalysisService analysis;
     private final WorkspaceContexts contexts;
+    private final SettingsRepository settings;
     private final ObjectMapper json = new ObjectMapper();
 
     public StreamController(StreamHub hub, LogParser parser, TeamRepository team, WorkspaceAccess access,
-                            LogStore store, LogAnalysisService analysis, WorkspaceContexts contexts) {
+                            LogStore store, LogAnalysisService analysis, WorkspaceContexts contexts,
+                            SettingsRepository settings) {
+        this.settings = settings;
         this.hub = hub;
         this.parser = parser;
         this.team = team;
@@ -69,12 +74,16 @@ public class StreamController {
             MediaType.ALL_VALUE})
     public ResponseEntity<Map<String, Object>> ingest(@RequestHeader(value = "Authorization", required = false) String auth,
                                                       @RequestHeader(value = "Content-Type", required = false) String type,
-                                                      @RequestBody(required = false) String body) {
+                                                      @RequestBody(required = false) String body,
+                                                      HttpServletRequest request) {
         if (auth == null || !auth.startsWith("Bearer lak_") || auth.length() > 200) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Send the workspace's ingest key as 'Authorization: Bearer lak_…'.");
         }
         long ws = team.workspaceForIngestKey(WorkspaceController.sha256(auth.substring(7).trim()))
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "Unknown or revoked ingest key."));
+        if (!IpAllowlist.allows(settings.allowlist(ws), access.clientIp(request))) {
+            throw ApiException.forbidden("This address is not on the workspace's allowlist.");
+        }
         if (body == null || body.isBlank()) {
             throw ApiException.badRequest("Send at least one log line.");
         }

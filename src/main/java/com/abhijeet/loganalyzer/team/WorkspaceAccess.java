@@ -1,10 +1,15 @@
 package com.abhijeet.loganalyzer.team;
 
 import com.abhijeet.loganalyzer.security.ApiException;
+import com.abhijeet.loganalyzer.security.ClientIp;
 import com.abhijeet.loganalyzer.security.CurrentUser;
+import com.abhijeet.loganalyzer.security.IpAllowlist;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import java.util.Locale;
 import java.util.Optional;
@@ -24,15 +29,43 @@ public class WorkspaceAccess {
     }
 
     private final TeamRepository team;
+    private final SettingsRepository settings;
+    private final boolean behindProxy;
 
-    public WorkspaceAccess(TeamRepository team) {
+    public WorkspaceAccess(TeamRepository team, SettingsRepository settings,
+                           @Value("${app.behind-proxy:false}") boolean behindProxy) {
         this.team = team;
+        this.settings = settings;
+        this.behindProxy = behindProxy;
+    }
+
+    public String clientIp(HttpServletRequest request) {
+        return ClientIp.of(request, behindProxy);
+    }
+
+    private boolean addressAllowed(long workspaceId) {
+        if (!(RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes)) {
+            return true;
+        }
+        return IpAllowlist.allows(settings.allowlist(workspaceId), clientIp(attributes.getRequest()));
     }
 
     public Ctx require(long workspaceId, Role needed) {
         CurrentUser user = CurrentUser.required();
         Role role = team.roleOf(workspaceId, user.id())
                 .orElseThrow(() -> ApiException.notFound("Workspace not found."));
+        CurrentUser.ApiScope scope = CurrentUser.apiScope().orElse(null);
+        if (scope != null) {
+            if (scope.workspaceId() != workspaceId) {
+                throw ApiException.notFound("Workspace not found.");
+            }
+            // A key never has more rights than the person who made it has today.
+            Role keyRole = Role.valueOf(scope.role());
+            role = role.atLeast(keyRole) ? keyRole : role;
+        }
+        if (!addressAllowed(workspaceId)) {
+            throw ApiException.forbidden("Your network address is not on this workspace's allowlist.");
+        }
         if (!role.atLeast(needed)) {
             throw ApiException.forbidden("Your role (" + name(role) + ") can't do this; it needs "
                     + name(needed) + " or higher.");
@@ -45,6 +78,9 @@ public class WorkspaceAccess {
         Optional<CurrentUser> user = CurrentUser.get();
         HttpSession session = request.getSession(false);
         if (user.isEmpty() || session == null || !(session.getAttribute(CURRENT) instanceof Long id)) {
+            return Optional.empty();
+        }
+        if (!addressAllowed(id)) {
             return Optional.empty();
         }
         return team.roleOf(id, user.get().id()).map(role -> new Ctx(id, user.get().id(), role));

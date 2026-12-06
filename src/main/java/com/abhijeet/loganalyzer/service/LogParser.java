@@ -255,6 +255,14 @@ public class LogParser {
             }
         }
 
+        if ((forced == null || forced == LogFormat.CSV) && CsvLog.looksLikeCsv(trimmed)) {
+            List<LogEvent> rows = CsvLog.parse(content, maxLines, this::parseLine, referenceYear(content));
+            if (rows != null) {
+                int lineCount = (int) content.lines().filter(l -> !l.isBlank()).count() - 1; // minus the header
+                return new ParseResult(rows, Math.max(rows.size(), lineCount), lineCount > rows.size());
+            }
+        }
+
         int year = referenceYear(content);
         boolean stacks = forced == null || forced == LogFormat.SPRING_BOOT;
 
@@ -329,7 +337,8 @@ public class LogParser {
                         ? dockerJson(node, inner.asText().strip(), line, year)
                         : container(line, containerCategory(line), year);
             }
-            case UNKNOWN -> null;
+            // CSV is parsed from the whole file (it needs the header), never line by line here.
+            case CSV, UNKNOWN -> null;
         };
         return event != null ? event : fallback(line, year);
     }
