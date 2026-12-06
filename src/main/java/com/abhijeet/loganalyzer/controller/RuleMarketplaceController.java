@@ -4,6 +4,7 @@ import com.abhijeet.loganalyzer.model.CustomRule;
 import com.abhijeet.loganalyzer.security.ApiException;
 import com.abhijeet.loganalyzer.service.RuleTemplates;
 import com.abhijeet.loganalyzer.service.RuleTemplates.Template;
+import com.abhijeet.loganalyzer.service.SigmaConverter;
 import com.abhijeet.loganalyzer.team.Role;
 import com.abhijeet.loganalyzer.team.RuleRepository;
 import com.abhijeet.loganalyzer.team.TeamRepository;
@@ -37,6 +38,9 @@ public class RuleMarketplaceController {
     }
 
     public record ToggleBody(Boolean enabled) {
+    }
+
+    public record SigmaBody(String yaml) {
     }
 
     private final RuleRepository rules;
@@ -109,6 +113,61 @@ public class RuleMarketplaceController {
         }
         team.audit(ws, ctx.userId(), "rule.import", imported + " rules");
         return Map.of("imported", imported, "skipped", skipped);
+    }
+
+    @Operation(summary = "Preview converting Sigma YAML rules to this engine's rules, without saving (viewer)")
+    @PostMapping("/sigma/preview")
+    public Map<String, Object> sigmaPreview(@PathVariable long ws, @RequestBody SigmaBody body) {
+        access.require(ws, Role.VIEWER);
+        return sigmaResult(SigmaConverter.convert(body == null ? null : body.yaml()), false);
+    }
+
+    @Operation(summary = "Import Sigma YAML rules (analyst). Rules the converter can't express are skipped and reported.")
+    @PostMapping("/sigma/import")
+    public Map<String, Object> sigmaImport(@PathVariable long ws, @RequestBody SigmaBody body) {
+        WorkspaceAccess.Ctx ctx = access.require(ws, Role.ANALYST);
+        List<SigmaConverter.Converted> converted = SigmaConverter.convert(body == null ? null : body.yaml());
+        long supported = converted.stream().filter(SigmaConverter.Converted::supported).count();
+        room(ws, (int) supported);
+        int imported = 0;
+        for (SigmaConverter.Converted c : converted) {
+            if (c.supported() && c.rule() != null) {
+                try {
+                    rules.create(ws, c.rule(), ctx.userId());
+                    imported++;
+                } catch (ApiException ignored) {
+                    // counted as not-imported in the result below
+                }
+            }
+        }
+        if (imported > 0) {
+            team.audit(ws, ctx.userId(), "rule.import_sigma", imported + " Sigma rules");
+        }
+        Map<String, Object> out = new LinkedHashMap<>(sigmaResult(converted, true));
+        out.put("imported", imported);
+        return out;
+    }
+
+    private static Map<String, Object> sigmaResult(List<SigmaConverter.Converted> converted, boolean importing) {
+        List<Map<String, Object>> items = converted.stream().map(c -> {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("title", c.title());
+            m.put("supported", c.supported());
+            if (c.reason() != null) {
+                m.put("note", c.reason());
+            }
+            if (c.supported() && c.rule() != null) {
+                m.put("field", c.rule().field().name().toLowerCase(Locale.ROOT));
+                m.put("operator", c.rule().operator().name().toLowerCase(Locale.ROOT));
+                m.put("value", c.rule().value());
+                m.put("severity", c.rule().severity().name().toLowerCase(Locale.ROOT));
+                m.put("mitre", c.rule().mitre());
+            }
+            return m;
+        }).toList();
+        return Map.of("total", converted.size(),
+                "supported", converted.stream().filter(SigmaConverter.Converted::supported).count(),
+                "rules", items);
     }
 
     @Operation(summary = "Turn a rule on or off without editing it (analyst)")

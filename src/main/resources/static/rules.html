@@ -63,6 +63,16 @@
         <button class="btn" id="importBtn" style="margin-top:8px">Import rules</button>
         <div id="importResult" style="margin-top:8px"></div></div>
     </div>
+    <div class="panel">
+      <h2>Import Sigma rules</h2>
+      <p class="muted">Paste <a class="link" href="https://sigmahq.io" target="_blank" rel="noopener">Sigma</a> YAML (one or more rules). The ones the converter can express are turned into rules here; the rest are listed with why. Preview first, then import (analyst).</p>
+      <textarea id="sigmaText" placeholder="title: Log4Shell&#10;level: critical&#10;tags: [attack.t1190]&#10;detection:&#10;  selection:&#10;    c-uri|contains: '${jndi:'&#10;  condition: selection"></textarea>
+      <div class="row" style="margin-top:8px">
+        <button class="btn alt" id="sigmaPreview">Preview</button>
+        <button class="btn analyst" id="sigmaImport">Import supported</button>
+      </div>
+      <div id="sigmaResult" style="margin-top:10px"></div>
+    </div>
   </section>
 </main>
 <script src="/app.js"></script>
@@ -164,6 +174,25 @@
       const r = await App.act(() => App.api('/api/workspaces/' + ws + '/rules/import', { method: 'POST', json: payload }), null);
       $('importResult').innerHTML = '<div class="ok">Imported ' + r.imported + '.</div>' + (r.skipped.length ? '<div class="err">Skipped: ' + r.skipped.map(App.esc).join('; ') + '</div>' : '');
       loadRules();
+    });
+
+    // -------------------------------------------------------------- Sigma import
+    function renderSigma(data, imported) {
+      const head = (imported != null ? '<div class="ok">Imported ' + imported + ' of ' + data.supported + ' supported.</div>' : '')
+        + '<div class="muted" style="margin:6px 0">' + data.supported + ' of ' + data.total + ' rule(s) can be converted.</div>';
+      $('sigmaResult').innerHTML = head + '<table><thead><tr><th>Rule</th><th>Converts to</th></tr></thead><tbody>' +
+        data.rules.map(r => '<tr><td>' + (r.supported ? '✓ ' : '✕ ') + App.esc(r.title) +
+          (r.note ? '<div class="muted">' + App.esc(r.note) + '</div>' : '') + '</td>' +
+          '<td>' + (r.supported ? App.badge(r.severity) + ' <span class="mono">' + App.esc(r.field + ' ' + r.operator + ' "' + r.value + '"') + '</span>' + (r.mitre ? ' · ' + App.esc(r.mitre) : '') : '<span class="muted">skipped</span>') + '</td></tr>').join('') +
+        '</tbody></table>';
+    }
+    $('sigmaPreview').addEventListener('click', async () => {
+      const data = await App.act(() => App.api('/api/workspaces/' + ws + '/rules/sigma/preview', { method: 'POST', json: { yaml: $('sigmaText').value } }), null);
+      if (data) renderSigma(data, null);
+    });
+    if (canEdit) $('sigmaImport').addEventListener('click', async () => {
+      const data = await App.act(() => App.api('/api/workspaces/' + ws + '/rules/sigma/import', { method: 'POST', json: { yaml: $('sigmaText').value } }), null);
+      if (data) { renderSigma(data, data.imported); loadRules(); }
     });
 
     loadRules();

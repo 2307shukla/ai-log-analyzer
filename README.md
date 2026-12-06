@@ -48,6 +48,9 @@ Runs entirely on free tiers: no paid API, no database, no credit card.
 - **AI incident report and chat** grounded in the findings, never the raw log.
 - **Accounts and team workspaces:** email/password sign-in (BCrypt), roles viewer < analyst < admin < owner, members, history of analyses, audit trail. The analyzer itself stays open without an account.
 - **Custom detection rules builder:** field + operator (contains, equals, starts with, regex, number at least) + threshold per IP/user within a time window, with MITRE id. Test on the loaded log before saving; every change is versioned and can be restored. Slow regexes are stopped after 250 ms.
+- **Rule marketplace and Sigma import:** one-click community templates, plus **Sigma YAML import** that converts the supported subset into rules (unsupported shapes are reported, not mis-converted); import/export and quick enable/disable.
+- **Detection quality, measured:** precision, recall, F1 and ATT&CK coverage computed against a labelled synthetic corpus (bundled samples + benign traffic), so quality is a measured number, not a claim.
+- **Supply-chain and SAST in CI:** CodeQL code scanning and Dependabot dependency/Actions updates.
 - **MITRE ATT&CK heatmap:** every detectable technique under its tactic, coloured by what the log triggered.
 - **Attack timeline:** what each attacker did in order (scan → guess passwords → log in → escalate → cover tracks), with "likely compromise" flags.
 - **Threat intelligence:** free public feeds (Feodo Tracker, FireHOL level 1, CINS Army, Tor exits) refreshed every 6 hours, plus the workspace's own IPs, domains and strings (IOCs).

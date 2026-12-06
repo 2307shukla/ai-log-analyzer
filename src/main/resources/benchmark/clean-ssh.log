@@ -1,0 +1,6 @@
+Nov 12 09:00:01 host sshd[1001]: Accepted publickey for deploy from 192.0.2.20 port 51514 ssh2: RSA SHA256:abc
+Nov 12 09:02:11 host sshd[1002]: Accepted publickey for deploy from 192.0.2.20 port 51530 ssh2: RSA SHA256:abc
+Nov 12 09:05:44 host sshd[1003]: Accepted publickey for ci from 192.0.2.21 port 44012 ssh2: ED25519 SHA256:def
+Nov 12 09:10:02 host sshd[1004]: Accepted publickey for deploy from 192.0.2.20 port 51611 ssh2: RSA SHA256:abc
+Nov 12 09:15:20 host sshd[1005]: Accepted publickey for ci from 192.0.2.21 port 44100 ssh2: ED25519 SHA256:def
+Nov 12 09:20:33 host sshd[1006]: Accepted publickey for backup from 192.0.2.22 port 39820 ssh2: RSA SHA256:ghi
