@@ -19,6 +19,10 @@ jobs:
   analyze:
     name: Analyze Java
     runs-on: ubuntu-latest
+    # Uploading results needs code scanning enabled: free on public repos, GitHub Advanced Security on
+    # private ones. Skip on private repos so CI isn't blocked; this runs automatically once the repo is
+    # public or code scanning is turned on in Settings → Code security.
+    if: ${{ github.event.repository.private == false }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
