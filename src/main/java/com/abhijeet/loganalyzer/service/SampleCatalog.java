@@ -40,6 +40,8 @@ public class SampleCatalog {
             {"spring", "Spring Boot / Java", "samples/spring-boot.log"},
             {"windows", "Windows Security events", "samples/windows-security.log"},
             {"cloudtrail", "AWS CloudTrail", "samples/cloudtrail.json"},
+            {"azure", "Azure Activity Log", "samples/azure-activity.json"},
+            {"gcp", "GCP Audit Log", "samples/gcp-audit.json"},
             {"firewall", "UFW / iptables firewall", "samples/ufw-firewall.log"},
             {"kubernetes", "Docker / Kubernetes", "samples/kubernetes.log"},
             {"csv", "CSV export", "samples/csv-export.csv"},

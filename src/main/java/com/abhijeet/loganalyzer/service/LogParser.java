@@ -245,7 +245,8 @@ public class LogParser {
         }
 
         String trimmed = content.strip();
-        boolean documentAllowed = forced == null || forced == LogFormat.CLOUDTRAIL || forced == LogFormat.JSON;
+        boolean documentAllowed = forced == null || forced == LogFormat.CLOUDTRAIL || forced == LogFormat.JSON
+                || forced == LogFormat.AZURE || forced == LogFormat.GCP;
         if (documentAllowed && (trimmed.startsWith("{") || trimmed.startsWith("["))) {
             List<LogEvent> document = parseJsonDocument(trimmed);
             if (document != null) {
@@ -328,6 +329,10 @@ public class LogParser {
             case CLOUDTRAIL -> {
                 JsonNode node = jsonObject(line);
                 yield node != null && node.has("eventName") ? cloudTrail(node, line) : null;
+            }
+            case AZURE, GCP -> {
+                JsonNode node = jsonObject(line);
+                yield node == null ? null : fromJson(node, line, year);
             }
             case FIREWALL -> line.contains("SRC=") ? firewall(line, year) : null;
             case CONTAINER -> {
@@ -766,7 +771,13 @@ public class LogParser {
         } catch (Exception e) {
             return null;
         }
-        JsonNode records = root.isObject() ? root.get("Records") : root;
+        // CloudTrail wraps records in "Records"; Azure uses "records"; GCP exports as "entries".
+        JsonNode records = root;
+        if (root.isObject()) {
+            records = root.has("Records") ? root.get("Records")
+                    : root.has("records") ? root.get("records")
+                    : root.get("entries");
+        }
         if (records == null || !records.isArray()) {
             return null;
         }
@@ -795,6 +806,16 @@ public class LogParser {
     private LogEvent fromJson(JsonNode node, String raw, int year) {
         if (node.has("eventName") && node.has("eventSource")) {
             return cloudTrail(node, raw);
+        }
+        if (node.has("protoPayload") || (node.has("methodName") && node.has("resourceName"))) {
+            return gcpAudit(node, raw);
+        }
+        if (node.has("operationName") && (node.has("resultType") || node.has("callerIpAddress")
+                || node.has("resourceId") || node.has("resourceProviderName"))) {
+            return azureActivity(node, raw);
+        }
+        if (node.has("userPrincipalName") && (node.has("authenticationRequirement") || node.has("appDisplayName"))) {
+            return azureSignIn(node, raw);
         }
         JsonNode winlog = node.get("winlog");
         String windowsId = text(node, "EventID", "EventId", "event_id", "EventCode");
@@ -911,6 +932,98 @@ public class LogParser {
         return new LogEvent(ip, null, null, null, text(node, "userAgent"), failure, raw,
                 instant(text(node, "eventTime")), user, LogFormat.CLOUDTRAIL, null,
                 category, eventName, null);
+    }
+
+    /**
+     * Azure Monitor Activity Log (control-plane). The operationName (e.g.
+     * {@code Microsoft.Authorization/roleAssignments/write}) and success are mapped to the same cloud
+     * categories as CloudTrail, so the cloud detections fire for Azure too.
+     */
+    private LogEvent azureActivity(JsonNode node, String raw) {
+        String op = text(node, "operationName");
+        if (op == null) {
+            JsonNode opObj = node.get("operationName");
+            op = opObj != null ? text(opObj, "value", "localizedValue") : null;
+        }
+        String opLower = op == null ? "" : op.toLowerCase(Locale.ROOT);
+        String result = text(node, "resultType", "resultSignature");
+        boolean failure = result != null && (result.toLowerCase(Locale.ROOT).contains("fail")
+                || result.toLowerCase(Locale.ROOT).contains("denied"));
+        String ip = text(node, "callerIpAddress");
+        ip = ip != null && IPV4.matcher(ip).matches() ? ip : null;
+        String user = text(node, "caller");
+        if (user == null) {
+            user = text(node.path("identity").path("claims"), "name",
+                    "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name");
+        }
+
+        String category = null;
+        if (opLower.contains("microsoft.authorization/") && (opLower.endsWith("/write") || opLower.endsWith("/delete"))) {
+            category = "iam_change";
+        } else if ((opLower.contains("microsoft.insights/diagnosticsettings") && opLower.endsWith("/delete"))
+                || opLower.contains("/logprofiles/delete") || opLower.contains("microsoft.security/") && opLower.contains("delete")) {
+            category = "logging_disabled";
+        } else if (opLower.endsWith("/delete")) {
+            category = "resource_deleted";
+        } else if (failure) {
+            category = "access_denied";
+        }
+
+        return new LogEvent(ip, null, null, null, null, failure, raw,
+                instant(text(node, "time", "eventTimestamp", "timeStamp")), user, LogFormat.AZURE, null,
+                category, op, null);
+    }
+
+    /** Azure AD (Entra) sign-in: a single-factor sign-in is flagged like a console login without MFA. */
+    private LogEvent azureSignIn(JsonNode node, String raw) {
+        String user = text(node, "userPrincipalName", "userDisplayName");
+        String ip = text(node, "ipAddress");
+        ip = ip != null && IPV4.matcher(ip).matches() ? ip : null;
+        String authReq = text(node, "authenticationRequirement");
+        String statusErr = text(node.path("status"), "errorCode");
+        boolean failure = statusErr != null && !"0".equals(statusErr);
+        String category = failure ? "logon_failure"
+                : "singleFactorAuthentication".equalsIgnoreCase(authReq) ? "console_login_no_mfa" : "console_login";
+        return new LogEvent(ip, null, null, null, text(node, "appDisplayName"), failure, raw,
+                instant(text(node, "createdDateTime", "time")), user, LogFormat.AZURE, null,
+                category, text(node, "appDisplayName"), null);
+    }
+
+    /**
+     * GCP Cloud Audit Logs. The protoPayload's methodName (e.g. {@code SetIamPolicy}) and principal map
+     * to the shared cloud categories.
+     */
+    private LogEvent gcpAudit(JsonNode node, String raw) {
+        JsonNode payload = node.has("protoPayload") ? node.get("protoPayload") : node;
+        String method = text(payload, "methodName");
+        if (method == null) {
+            method = text(node, "methodName");
+        }
+        String methodLower = method == null ? "" : method.toLowerCase(Locale.ROOT);
+        String user = text(payload.path("authenticationInfo"), "principalEmail");
+        String ip = text(payload.path("requestMetadata"), "callerIp");
+        ip = ip != null && IPV4.matcher(ip).matches() ? ip : null;
+        boolean failure = node.path("severity").asText("").equalsIgnoreCase("ERROR")
+                || payload.has("status") && payload.path("status").path("code").asInt(0) != 0;
+
+        String category = null;
+        if (methodLower.contains("setiampolicy") || methodLower.contains("iam.admin")
+                || methodLower.contains("setiam") || methodLower.contains("iampolicy")) {
+            category = "iam_change";
+        } else if (methodLower.contains("serviceaccount") && methodLower.contains("create")) {
+            category = "account_created";
+        } else if ((methodLower.contains("logging") || methodLower.contains("configservice"))
+                && (methodLower.contains("delete") || methodLower.contains("update") && methodLower.contains("sink"))) {
+            category = "logging_disabled";
+        } else if (methodLower.endsWith("delete") || methodLower.contains(".delete")) {
+            category = "resource_deleted";
+        } else if (failure) {
+            category = "access_denied";
+        }
+
+        return new LogEvent(ip, null, null, null, text(payload.path("requestMetadata"), "callerSuppliedUserAgent"),
+                failure, raw, instant(text(node, "timestamp", "receiveTimestamp")), user, LogFormat.GCP, null,
+                category, method, null);
     }
 
     private LogEvent windowsJson(JsonNode node, JsonNode winlog, String id, String raw) {

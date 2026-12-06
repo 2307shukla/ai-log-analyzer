@@ -57,6 +57,26 @@
     return '<div class="grid3"><div><h2>Attackers</h2>' + actors + '</div><div><h2>What happened, in order</h2>' + story + '</div></div>';
   }
 
+  // -------------------------------------------------------------- attack chains
+
+  function chains(c) {
+    if (!c.chains.length) return '<div class="clean">No multi-stage attack chains correlated from this log.</div>';
+    const head = '<div class="muted" style="margin-bottom:10px">' + c.multiStage + ' multi-stage chain(s)'
+      + (c.crossSource ? ', ' + c.crossSource + ' correlated across more than one log source' : '') + '.</div>';
+    return head + c.chains.map(ch => '<div class="actor"><div class="fhead">'
+      + '<span class="badge" style="background:' + sevColor(ch.severity) + '">' + esc(ch.severity) + '</span>'
+      + '<b style="font-family:ui-monospace,Menlo,monospace">' + esc(ch.actor) + '</b>'
+      + '<span class="chip">score ' + ch.score + '</span>'
+      + (ch.compromised ? '<span class="badge" style="background:#7f1d1d">COMPROMISE</span>' : '')
+      + (ch.crossSource ? '<span class="badge" style="background:#1e3a8a">CROSS-SOURCE</span>' : '')
+      + '<span class="cnt">' + ch.tacticsReached + ' stages</span></div>'
+      + '<div class="story" style="margin-top:8px">' + ch.stages.map(s => '<div class="st" style="--sev:' + sevColor(s.severity) + '">'
+        + '<b>' + esc(s.label) + '</b> <span class="chip">' + esc(s.tactic) + '</span> '
+        + '<span class="muted">' + s.events + ' events' + (s.firstSeen ? ' · ' + esc(when(s.firstSeen)) : '') + '</span></div>').join('') + '</div>'
+      + (ch.sources.length > 1 ? '<div class="muted" style="margin-top:6px">Sources: ' + ch.sources.map(esc).join(', ') + '</div>' : '')
+      + '</div>').join('');
+  }
+
   // ------------------------------------------------------------ threat intel
 
   function threat(data) {
@@ -97,6 +117,7 @@
 
   window.loadInsights = function () {
     show('mitrePanel', 'MITRE ATT&amp;CK heatmap', '/api/logs/mitre', d => heatmap(d.heatmap));
+    show('chainsPanel', 'Attack chains (multi-stage correlation)', '/api/logs/attack-chains', d => chains(d.chains));
     show('attackPanel', 'Attack timeline', '/api/logs/attack-timeline', d => attackTimeline(d.timeline));
     show('threatPanel', 'Threat intelligence', '/api/logs/threat-intel', threat);
     document.getElementById('rootCause').innerHTML = '<span class="muted">Press <b>Find the root cause</b> to ask the AI.</span>';

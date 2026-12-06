@@ -233,7 +233,8 @@
     <div><code>GET /api/logs/timeline?bucket=auto|minute|hour</code> &mdash; requests and errors over time with spike flags</div>
     <div><code>GET /api/alerts/rules</code> &mdash; the active alert rules</div>
     <div><code>GET /api/logs/export?format=pdf|csv|json|md</code> &mdash; PDF report with charts and the AI report, findings as CSV, full JSON, Markdown; no AI call</div>
-    <div><code>GET /api/logs/mitre</code> &middot; <code>GET /api/logs/attack-timeline</code> &middot; <code>GET /api/logs/threat-intel</code> &middot; <code>POST /api/logs/root-cause</code> &mdash; ATT&amp;CK heatmap, attacker timeline, threat feeds and IOCs, AI root cause</div>
+    <div><code>GET /api/logs/mitre</code> &middot; <code>GET /api/logs/attack-timeline</code> &middot; <code>GET /api/logs/attack-chains</code> &middot; <code>GET /api/logs/threat-intel</code> &middot; <code>POST /api/logs/root-cause</code> &mdash; ATT&amp;CK heatmap, attacker timeline, multi-stage attack chains, threat feeds and IOCs, AI root cause</div>
+    <div><code>GET /api/benchmark</code> &mdash; measured precision, recall and ATT&amp;CK coverage of the detectors on a labelled corpus</div>
     <div><code>/api/auth/*</code> &middot; <code>/api/workspaces/*</code> &middot; <code>POST /api/ingest</code> &mdash; accounts, team workspaces (rules, IOCs, alerts, live stream)</div>
     <div><code>GET /actuator/health</code> &middot; <a class="link" href="/swagger-ui.html">Swagger UI</a></div>
   </div>

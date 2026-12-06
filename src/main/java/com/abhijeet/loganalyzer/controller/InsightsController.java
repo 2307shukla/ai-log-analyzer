@@ -3,6 +3,7 @@ package com.abhijeet.loganalyzer.controller;
 import com.abhijeet.loganalyzer.model.AnalysisContext;
 import com.abhijeet.loganalyzer.model.LogEvent;
 import com.abhijeet.loganalyzer.model.LogSummary;
+import com.abhijeet.loganalyzer.service.AttackChains;
 import com.abhijeet.loganalyzer.service.AttackTimeline;
 import com.abhijeet.loganalyzer.service.LogAnalysisService;
 import com.abhijeet.loganalyzer.service.LogStore;
@@ -77,6 +78,19 @@ public class InsightsController {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("file", store.name(sid));
         body.put("timeline", AttackTimeline.build(store.get(sid)));
+        return ResponseEntity.ok(body);
+    }
+
+    @Operation(summary = "Multi-stage attack chains: each actor's kill-chain progression, correlated across log sources")
+    @GetMapping("/api/logs/attack-chains")
+    public ResponseEntity<Map<String, Object>> attackChains(HttpServletRequest request) {
+        String sid = sessionId(request);
+        if (store.isEmpty(sid)) {
+            return ResponseEntity.ok(NOTHING_LOADED);
+        }
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("file", store.name(sid));
+        body.put("chains", AttackChains.build(store.get(sid)));
         return ResponseEntity.ok(body);
     }
 

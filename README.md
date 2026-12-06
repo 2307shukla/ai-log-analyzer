@@ -37,7 +37,7 @@ Runs entirely on free tiers: no paid API, no database, no credit card.
 
 ## Features
 
-- **10 log formats, detected automatically** per line (mixed files work), with a manual override and one sample file per format — including CSV exports mapped by column (timestamp, ip, method, path, status, user, message…).
+- **12 log formats, detected automatically** per line (mixed files work), with a manual override and one sample file per format — Apache/Nginx, SSH, syslog, JSON, Spring Boot/Java, Windows events, AWS CloudTrail, **Azure Activity Log**, **GCP audit logs**, UFW/iptables, Docker/Kubernetes, and CSV exports mapped by column.
 - **34 deterministic detection rules**: brute force, password spraying, break-ins after failed logins, SQLi/XSS/traversal, scanners, sudo/su abuse, new accounts and admin-group changes, cleared audit logs, AWS root use, logins without MFA, IAM changes, deleted resources, disabled logging, port scans, Java exception spikes, ERROR bursts, crash loops and OOM kills.
 - **MITRE ATT&CK** technique on every security finding, from one static local table.
 - **Severity scoring** (low/medium/high/critical) per finding, per IP and for the whole file.
@@ -53,6 +53,7 @@ Runs entirely on free tiers: no paid API, no database, no credit card.
 - **Supply-chain and SAST in CI:** CodeQL code scanning and Dependabot dependency/Actions updates.
 - **MITRE ATT&CK heatmap:** every detectable technique under its tactic, coloured by what the log triggered.
 - **Attack timeline:** what each attacker did in order (scan → guess passwords → log in → escalate → cover tracks), with "likely compromise" flags.
+- **Multi-stage attack correlation:** groups each actor's actions into an ATT&CK kill-chain and scores how far it progressed, flagging chains that span more than one log source (e.g. web + SSH, or SSH + cloud) as correlated intrusions.
 - **Threat intelligence:** free public feeds (Feodo Tracker, FireHOL level 1, CINS Army, Tor exits) refreshed every 6 hours, plus the workspace's own IPs, domains and strings (IOCs).
 - **AI root cause:** the most likely underlying cause, evidence, impact and fixes in priority order, as checked JSON.
 - **Alerts to Slack, Microsoft Teams, signed webhooks (HMAC-SHA256) or email**, filtered by severity; webhook targets in private networks are refused.
