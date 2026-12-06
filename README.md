@@ -51,6 +51,7 @@ Runs entirely on free tiers: no paid API, no database, no credit card.
 - **Rule marketplace and Sigma import:** one-click community templates, plus **Sigma YAML import** that converts the supported subset into rules (unsupported shapes are reported, not mis-converted); import/export and quick enable/disable.
 - **Detection quality, measured:** precision, recall, F1 and ATT&CK coverage computed against a labelled synthetic corpus (bundled samples + benign traffic), so quality is a measured number, not a claim.
 - **Supply-chain and SAST in CI:** CodeQL code scanning and Dependabot dependency/Actions updates.
+- **SSO / OIDC sign-in (optional):** sign in with Google, Microsoft Entra, Okta, Auth0, Keycloak or GitHub when a provider is configured; the external identity is linked to an app account by email. Off until configured; password sign-in always works.
 - **MITRE ATT&CK heatmap:** every detectable technique under its tactic, coloured by what the log triggered.
 - **Attack timeline:** what each attacker did in order (scan → guess passwords → log in → escalate → cover tracks), with "likely compromise" flags.
 - **Multi-stage attack correlation:** groups each actor's actions into an ATT&CK kill-chain and scores how far it progressed, flagging chains that span more than one log source (e.g. web + SSH, or SSH + cloud) as correlated intrusions.
@@ -327,6 +328,7 @@ Fits the free tier (512 MB RAM): the live instance uses about 200 MB with the 12
 | `THREAT_INTEL_ENABLED` | `true` | Download the public threat feeds every 6 hours. |
 | `THREAT_INTEL_DEMO` | `true` | Treat three documentation addresses in the samples as known-bad (demo only). |
 | `METRICS_TOKEN` | empty | Bearer token for `/actuator/prometheus`; the endpoint is hidden when empty. |
+| `SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_*` | empty | OIDC/OAuth2 SSO provider(s). SSO is off until at least one is set. See `.env.example`. |
 | `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | empty | OTLP/HTTP traces endpoint, e.g. `http://jaeger:4318/v1/traces`. |
 | `OTEL_TRACES_SAMPLE_RATE` | `0.1` | Share of requests traced. |
 | `JAVA_OPTS` | `-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError` | JVM flags in the container. |

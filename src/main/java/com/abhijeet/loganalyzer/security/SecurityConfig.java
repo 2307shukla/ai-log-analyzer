@@ -38,7 +38,10 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http, HttpSessionSecurityContextRepository contexts,
                                            SecurityRepository securityData, TeamRepository team,
-                                           SessionTracker sessions) throws Exception {
+                                           SessionTracker sessions,
+                                           org.springframework.beans.factory.ObjectProvider<
+                                                   org.springframework.security.oauth2.client.registration.ClientRegistrationRepository> oidcRegistrations,
+                                           OidcLoginSuccessHandler oidcSuccess) throws Exception {
         http
                 .addFilterBefore(new SessionGuardFilter(sessions), AnonymousAuthenticationFilter.class)
                 .addFilterBefore(new ApiKeyAuthFilter(securityData, team), AnonymousAuthenticationFilter.class)
@@ -59,6 +62,15 @@ public class SecurityConfig {
                     response.setContentType(MediaType.APPLICATION_JSON_VALUE);
                     response.getWriter().write("{\"error\":\"Sign in first.\"}");
                 }));
+
+        // SSO is enabled only when an OIDC/OAuth2 provider is configured (env); otherwise there is no
+        // ClientRegistrationRepository bean and the app runs with password sign-in alone.
+        if (oidcRegistrations.getIfAvailable() != null) {
+            http.oauth2Login(o -> o
+                    .loginPage("/login.html")
+                    .successHandler(oidcSuccess)
+                    .failureUrl("/login.html#sso_error"));
+        }
         return http.build();
     }
 }

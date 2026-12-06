@@ -72,16 +72,21 @@ public class AuthController {
     private final SessionTracker sessions;
     private final SignInChecks checks;
     private final PasswordResetService resets;
+    private final org.springframework.beans.factory.ObjectProvider<
+            org.springframework.security.oauth2.client.registration.ClientRegistrationRepository> ssoRegistrations;
     /** Compared against when the email is unknown, so a wrong email takes as long as a wrong password. */
     private final String dummyHash;
 
     public AuthController(TeamRepository team, PasswordEncoder passwords, HttpSessionSecurityContextRepository contexts,
                           WorkspaceAccess access, LogStore store, ReportCache reports, SecurityRepository security,
-                          SessionTracker sessions, SignInChecks checks, PasswordResetService resets) {
+                          SessionTracker sessions, SignInChecks checks, PasswordResetService resets,
+                          org.springframework.beans.factory.ObjectProvider<
+                                  org.springframework.security.oauth2.client.registration.ClientRegistrationRepository> ssoRegistrations) {
         this.security = security;
         this.sessions = sessions;
         this.checks = checks;
         this.resets = resets;
+        this.ssoRegistrations = ssoRegistrations;
         this.team = team;
         this.passwords = passwords;
         this.contexts = contexts;
@@ -187,6 +192,24 @@ public class AuthController {
         }
         SecurityContextHolder.clearContext();
         return Map.of("authenticated", false);
+    }
+
+    @Operation(summary = "Configured SSO providers (empty unless an OIDC provider is set up on the server)")
+    @GetMapping("/sso")
+    public java.util.List<Map<String, String>> sso() {
+        var repo = ssoRegistrations.getIfAvailable();
+        if (!(repo instanceof Iterable<?> iterable)) {
+            return java.util.List.of();
+        }
+        java.util.List<Map<String, String>> out = new java.util.ArrayList<>();
+        for (Object r : iterable) {
+            if (r instanceof org.springframework.security.oauth2.client.registration.ClientRegistration reg) {
+                String name = reg.getClientName() == null ? reg.getRegistrationId() : reg.getClientName();
+                out.add(Map.of("id", reg.getRegistrationId(), "name", name,
+                        "url", "/oauth2/authorization/" + reg.getRegistrationId()));
+            }
+        }
+        return out;
     }
 
     @Operation(summary = "Who is signed in, their workspaces and the selected one")

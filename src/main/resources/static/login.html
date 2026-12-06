@@ -36,6 +36,10 @@
       <span id="msg" role="alert"></span>
     </div>
     <div style="margin-top:10px"><a class="link" href="#" id="forgot" style="font-size:13px">Forgot your password?</a></div>
+    <div id="sso" hidden style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px">
+      <div class="muted" style="margin-bottom:8px">Or sign in with</div>
+      <div class="row" id="ssoButtons"></div>
+    </div>
   </form>
 
   <form class="panel hidden" id="forgotForm">
@@ -123,6 +127,16 @@
         setTimeout(() => { location.hash = ''; location.reload(); }, 1500);
       } catch (err) { $('resetMsg').className = 'err'; $('resetMsg').textContent = err.message; }
     });
+
+    // Show SSO buttons only when the server has an OIDC provider configured.
+    fetch('/api/auth/sso').then(r => r.ok ? r.json() : []).then(list => {
+      if (!list || !list.length) return;
+      const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      $('ssoButtons').innerHTML = list.map(p => '<a class="btn alt" href="' + esc(p.url) + '">' + esc(p.name) + '</a>').join(' ');
+      $('sso').hidden = false;
+    }).catch(() => {});
+    if (location.hash.indexOf('sso_error') >= 0) { $('msg').className = 'err'; $('msg').textContent = 'SSO sign-in failed. Try again or use your password.'; }
+    if (location.hash.indexOf('sso_no_email') >= 0) { $('msg').className = 'err'; $('msg').textContent = 'That SSO account has no email we can use. Use your password instead.'; }
 
     // A reset link looks like /login.html#reset=TOKEN
     const m = location.hash.match(/reset=([a-f0-9]+)/i);
