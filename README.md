@@ -5,16 +5,16 @@
 ![Spring Boot 3.3](https://img.shields.io/badge/Spring%20Boot-3.3-6db33f)
 ![License: MIT](https://img.shields.io/badge/License-MIT-yellow)
 
-A security and reliability log analyzer built with **Spring Boot 3** and **Spring AI**. Upload a log in any of nine formats; the app detects the format, finds attacks and failures with deterministic rules, maps each finding to **MITRE ATT&CK**, scores the risk and every suspicious IP (with offline GeoIP), fires configurable alerts, charts errors and spikes over time, and exports a PDF report. An LLM (Google Gemini, free tier) writes the incident report and answers questions about the log, using only the computed findings.
+A security and reliability log analyzer built with **Spring Boot 3** and **Spring AI**. Upload a log in any of twelve formats; the app detects the format, finds attacks and failures with deterministic rules, maps each finding to **MITRE ATT&CK**, scores the risk and every suspicious IP (with offline GeoIP), fires configurable alerts, charts errors and spikes over time, and exports a PDF report. An LLM (Groq free plan, `openai/gpt-oss-120b`) writes the incident report and answers questions about the log, using only the computed findings.
 
-**Live demo:** https://ai-log-analyzer-5l3n.onrender.com  &nbsp;·&nbsp; **API docs:** https://ai-log-analyzer-5l3n.onrender.com/swagger-ui.html
+**Live demo:** https://ai-log-analyzer-5l3n.onrender.com  &nbsp;·&nbsp; **SOC dashboard:** https://ai-log-analyzer-5l3n.onrender.com/dashboard.html (sign up free)  &nbsp;·&nbsp; **API docs:** https://ai-log-analyzer-5l3n.onrender.com/swagger-ui.html
 (Free hosting: the first request after a quiet spell can take up to a minute.)
 
-Runs entirely on free tiers: no paid API, no database, no credit card.
+Runs entirely on free tiers: no paid API and no credit card. The live demo keeps accounts in a free Neon Postgres database.
 
 ## At a glance
 
-- Upload a log in any of nine formats; the format is detected automatically.
+- Upload a log in any of twelve formats; the format is detected automatically.
 - Rule-based detection flags suspicious activity and maps it to MITRE ATT&CK.
 - Scores suspicious IPs, charts errors and spikes, and exports a PDF report.
 - AI writes the incident summary and answers questions; detection does not depend on it.
@@ -106,7 +106,7 @@ flowchart LR
         I --> G[GeoIpService<br/>offline DB-IP Lite]
         A --> R[AlertEngine<br/>rules from alert-rules.yml]
     end
-    A -->|summary JSON only| L[Spring AI<br/>Gemini free tier]
+    A -->|summary JSON only| L[Spring AI<br/>Groq free plan]
     L -->|incident report, chat answers| C
     A --> E[Exports<br/>PDF - PDFBox, CSV, JSON, MD]
     C --> U
@@ -284,7 +284,7 @@ Requirements: **Java 21** (Maven comes with the wrapper). Optional: Docker.
 git clone https://github.com/2307shukla/ai-log-analyzer.git
 cd ai-log-analyzer
 
-# Free Gemini key (no card): https://aistudio.google.com/apikey
+# Free Groq key (no card): https://console.groq.com/keys
 export AI_API_KEY=your-key          # Windows PowerShell: $env:AI_API_KEY="your-key"
 
 ./mvnw spring-boot:run              # http://localhost:8080
@@ -306,7 +306,7 @@ docker run -p 8080:8080 -e AI_API_KEY=your-key ai-log-analyzer
 1. Fork or push this repository to GitHub.
 2. On [render.com](https://render.com) (free account, no card): **New → Web Service** → connect the repository.
 3. **Runtime:** Docker. **Instance type:** Free.
-4. **Environment:** add `AI_API_KEY` = your Gemini key.
+4. **Environment:** add `AI_API_KEY` = your Groq key, and `DATABASE_URL` = a free Neon Postgres URL so accounts survive restarts.
 5. **Settings → Health Check Path:** `/actuator/health`.
 6. **Create Web Service.** The first build takes a few minutes; later pushes to `main` deploy automatically.
 
@@ -318,7 +318,7 @@ Fits the free tier (512 MB RAM): the live instance uses about 200 MB with the 12
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `AI_API_KEY` | `unset` | Gemini API key (free). Report and chat return an error until set. |
+| `AI_API_KEY` | `unset` | Groq API key (free). Report and chat return an error until set. |
 | `GEOIP_DATABASE` | `/app/geoip/dbip-lite.mmdb` in Docker, empty locally | Offline GeoIP file. Missing or unreadable = GeoIP skipped. |
 | `ALERT_RULES_FILE` | empty (bundled `alert-rules.yml`) | Your own alert rules, YAML or JSON. |
 | `PORT` | `8080` | HTTP port (Render sets it). |
@@ -339,7 +339,7 @@ Stream a file into a workspace: create an ingest key on the workspace page, then
 
 Build argument `GEOIP_EDITION` = `city` (default), `country` or `none`.
 
-The model is `gemini-3.6-flash` through Gemini's OpenAI-compatible endpoint, so the standard Spring AI OpenAI client is used (note: no `/v1` in Gemini's paths). See `application.properties`.
+The model is `openai/gpt-oss-120b` on Groq's OpenAI-compatible API, so the standard Spring AI OpenAI client is used. To use another OpenAI-compatible provider such as Google Gemini, set `SPRING_AI_OPENAI_BASE_URL`, `SPRING_AI_OPENAI_CHAT_COMPLETIONS_PATH` and `SPRING_AI_OPENAI_CHAT_OPTIONS_MODEL`; see `application.properties`. (Gemini's free API refuses some server regions, which is why the demo moved to Groq.)
 
 ---
 
@@ -404,7 +404,7 @@ Detection is the product, so every rule has threshold tests and every sample fil
 
 - **In-memory storage:** uploads are lost on restart or sleep (the samples always reload).
 - **Cold starts:** the free tier sleeps; the first request can take up to a minute.
-- **Public demo:** without `DATABASE_URL` accounts live in memory and are lost on restart; do not upload confidential production logs to the demo.
+- **Public demo:** the live demo stores accounts in Neon Postgres; without `DATABASE_URL` accounts live in memory and are lost on restart; do not upload confidential production logs to the demo.
 - **Live streams are per instance** and keep the latest 10,000 events per workspace in memory.
 - **Rule-based detection:** the LLM explains findings; it does not discover new attack classes.
 - **Sampling keeps the first 100,000 lines** of a long file, not a spread across it.
